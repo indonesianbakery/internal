@@ -939,7 +939,7 @@ body{ max-width:none; }
     </div>
   </div>
 
-  <div id="overview-list" style="padding-bottom:40px"><div class="loading"><div class="spinner"></div>Memuat...</div></div>
+  <div id="ov-off-hint"></div><div id="overview-list" style="padding-bottom:40px"><div class="loading"><div class="spinner"></div>Memuat...</div></div>
 </div>
 
 <!-- INPUT -->
@@ -2209,6 +2209,7 @@ function getSortedNames(filter) {
 
 function renderOverview(filter='') {
   filter = filter||'';
+  { const oh=document.getElementById('ov-off-hint'); if(oh) oh.innerHTML=offHintHtml(filter,'ov'); }
   let z=0,l=0,o=0;
   Object.values(stockNow).forEach(s=>{ const st=statusOf(s.now); if(st==='zero')z++; else if(st==='low')l++; else o++; });
   document.getElementById('ov-zero').textContent = z;
@@ -2529,7 +2530,7 @@ function renderInput(filter='') {
   const wrap = document.getElementById('input-list');
   let html = '';
   categories.forEach(cat => {
-    const prods = products.filter(p=>p.category_id===cat.id && p.name.toLowerCase().includes(filter.toLowerCase()) && (isOn(p) ? (stockNow[p.name]!==undefined && inputVisible(p,filter)) : filter.length>0));
+    const prods = products.filter(p=>p.category_id===cat.id && p.name.toLowerCase().includes(filter.toLowerCase()) && isOn(p) && stockNow[p.name]!==undefined && inputVisible(p,filter));
     if (!prods.length) return;
     html += '<div class="cat-header">'+cat.name+'</div>';
     const _ordered=[]; groupVariants(prods.map(p=>p.name)).forEach(g=>g.forEach(nm=>_ordered.push(prods.find(p=>p.name===nm))));
@@ -2566,7 +2567,25 @@ function renderInput(filter='') {
         +'</div>';
     });
   });
-  wrap.innerHTML = html || '<div class="empty">Tidak ada produk</div>';
+  wrap.innerHTML = (html || '<div class="empty">Tidak ada produk</div>') + offHintHtml(filter,'catat');
+}
+// Produk yang cocok dicari tapi tidak dijual di cabang ini: dirangkum, bisa diaktifkan
+let offHintOpen = false;
+function offMatches(filter){ const f=(filter||'').trim().toLowerCase(); if(f.length<2) return []; return products.filter(p=>!isOn(p) && p.name.toLowerCase().includes(f)); }
+function offHintHtml(filter, where){
+  const m=offMatches(filter); if(!m.length) return '';
+  const br=finEsc(BRANCHES[branch]||branch), canAct = where==='catat' ? canEdit() : (currentUser&&(currentUser.role==='master'||currentUser.role==='manager'));
+  let h='<div class="fin-note" style="margin:10px 0;cursor:pointer" onclick="offHintOpen=!offHintOpen;'+(where==='catat'?'renderInput(document.getElementById(\'input-search\').value)':'renderOverview(document.getElementById(\'ov-search\').value)')+'">'+m.length+' item lain cocok tapi <b>tidak dijual di '+br+'</b> · '+(offHintOpen?'sembunyikan ▲':'lihat ▼')+'</div>';
+  if (offHintOpen) h+=m.map(p=>{ const esc=p.name.replace(/'/g,"\\'"), glob=p.is_active===false;
+    return '<div class="catat-row catat-row-inactive"><div class="catat-name">'+finEsc(dn(p.name))+' <span class="inactive-badge">'+(glob?'nonaktif':'tidak dijual di '+br)+'</span></div>'
+      +(canAct?'<button class="mini-btn" style="margin-top:8px" onclick="'+(where==='catat'?'catatActivate':'ovActivate')+'('+p.id+',\''+esc+'\')">✓ Aktifkan di '+br+'?</button>':'')+'</div>'; }).join('');
+  return h;
+}
+async function ovActivate(id,name){
+  const p=products.find(x=>x.id===id); if(!p) return;
+  if (p.is_active===false) { const { error } = await sb.from('products').update({is_active:true}).eq('id',id); if (error) return alert('Gagal: '+error.message); }
+  if (isOffHere(p)) { if (!(await setBranchActive([id],branch,true))) return; }
+  else { await loadProducts(); await loadStockNow(); }
 }
 // ===== MODE CEPAT, AKTIVITAS HARI INI, TUTUP HARI =====
 let inputShowAll = false;
