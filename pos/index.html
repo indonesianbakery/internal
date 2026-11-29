@@ -1110,6 +1110,7 @@ async function loadProducts(){
   products = (data||[]).map(p=>({ ...p, cost_price: null, stok: p.now }));
   const { data: cats } = await sb.from('categories').select('id, name').order('sort_order');
   (cats||[]).forEach(c=>catNames[c.id]=c.name);
+  window._catOrder = (cats||[]).map(c=>c.id);
   // ambil harga dari tabel products
   const { data: prices } = await sb.from('products').select('id, cost_price, sort_order').eq('is_active', true);
   (prices||[]).forEach(pr=>{ const p=products.find(x=>x.id===pr.id); if(p){ p.cost_price=pr.cost_price; p.sort_order=pr.sort_order; } });
@@ -1119,8 +1120,11 @@ async function loadProducts(){
   const { data: gp } = await sb.from('product_gofood_prices').select('product_id, price').eq('branch_id', currentBranch);
   products.forEach(p=>{ p.gofood_price = null; });
   (gp||[]).forEach(r=>{ const p=products.find(x=>x.id===r.product_id); if(p) p.gofood_price=Number(r.price); });
+  const { data: ina } = await sb.from('product_branch_inactive').select('product_id').eq('branch_id', currentBranch);
+  const inaSet = new Set((ina||[]).map(r=>r.product_id));
+  products.forEach(p=>{ p.inactive = inaSet.has(p.id); });
   products.sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
-  const catIds = (cats||[]).map(c=>c.id).filter(id=>products.some(p=>p.category_id===id));
+  const catIds = (cats||[]).map(c=>c.id).filter(id=>products.some(p=>p.category_id===id && !p.inactive));
   categories = catIds;
   await loadTop5();
   await loadFavs();
@@ -1178,8 +1182,10 @@ function renderProducts(){
   else if(activeCategoryId==='fav') list = favIds.map(id=>list.find(p=>p.id===id)).filter(Boolean);
   else if(activeCategoryId==='plmenu') list = list.filter(inPlMenu);
   else if(activeCategoryId!=='all') list = list.filter(p=>String(p.category_id)===String(activeCategoryId));
+  let offList = [];
   if(q){
     const words = q.split(/\s+/).filter(Boolean);
+    offList = products.filter(p=>p.inactive && words.every(w=>(p.name+' '+(catNames[p.category_id]||'')).toLowerCase().includes(w))).slice(0,12);
     list = list.filter(p=>{
       const hay = (p.name+' '+(catNames[p.category_id]||'')).toLowerCase();
       return words.every(w=>hay.includes(w));
@@ -1196,12 +1202,9 @@ function renderProducts(){
   _vGroups = [];
   if(activeCategoryId!=='fav' && activeCategoryId!=='top'){
     const out = [], seen = {};
-    const qWords = q ? q.split(/\s+/).filter(Boolean) : [];
     list.forEach(p=>{
       const a = vParts(p);
       if(!a){ out.push(p); return; }
-      // lagi cari & yang cocok nama variannya (misal "mint") -> tampil langsung, gak perlu buka popup
-      if(qWords.length && !qWords.every(w=>(a[0]+' '+(catNames[p.category_id]||'')).toLowerCase().includes(w))){ out.push(p); return; }
       if(seen[a[0]]!=null) return;
       const vars = products.filter(x=>{ const b=vParts(x); return b && b[0]===a[0] && visibleNow(x) && (activeCategoryId!=='plmenu' || inPlMenu(x)); });
       const prices = vars.map(priceOf).filter(x=>x!=null);
@@ -1214,6 +1217,14 @@ function renderProducts(){
   }
   const grid = document.getElementById('prod-grid');
   const exAdd = (activeCategoryId==='plmenu' && canManageTx()) ? `<div class="prod-card" style="border-style:dashed;justify-content:center;align-items:center;color:#1565C0;font-weight:800;" onclick="addExclusiveProduct()">➕ Produk khusus ${plName(plId())}</div>` : '';
+  const offHtml = offList.map(p=>`
+    <div class="prod-card" style="opacity:.55;border-style:dashed;border-left-color:#bbb" onclick="activateProduct(${p.id})">
+      <div class="cat-lbl">${catNames[p.category_id]||''}</div>
+      <div class="nm">${dispName(p)}</div>
+      <div class="stk" style="color:#C62828;font-weight:700;">Tidak dijual di ${(BRANCHES[currentBranch]||'').replace('Jl. ','')}</div>
+      <div class="pr" style="font-size:12px;">Tap untuk aktifkan</div>
+    </div>`).join('');
+  if(!list.length && offHtml){ grid.innerHTML = offHtml + exAdd; renderAZ(false, []); return; }
   if(!list.length){ grid.innerHTML = exAdd + `<div class="prod-empty">${activeCategoryId==='plmenu'?('Menu '+plName(plId())+' masih kosong'+(canManageTx()?' — buka Semua, terus ✏️ isi harga produk yang mau masuk menu':'')):activeCategoryId==='fav'?'Belum ada favorit — tap ☆ di produk buat nambahin':'Produk tidak ditemukan'}</div>`; return; }
   grid.innerHTML = list.map(p=> p.__vg!=null ? `
     <div class="prod-card${p.stok<=0?' oos':''}" data-l="${(p.name[0]||'').toUpperCase()}" style="border-left-color:${catColor(p.category_id)}" onclick="openVariant(${p.__vg})">
@@ -1229,7 +1240,7 @@ function renderProducts(){
       <div class="nm">${dispName(p)}</div>
       <div class="stk">${p.stok<=0?'Di rak: 0 (tetap bisa dijual)':'Di rak: '+p.stok}</div>
       <div class="pr">${priceOf(p)==null?'<span style="font-size:11px;font-weight:700;">Harga GoFood belum diisi</span>':rp(priceOf(p))}${(channel!=='toko'&&canManageTx())?`<button class="gf-edit" onclick="event.stopPropagation();setChannelPrice(${p.id})">✏️</button>`:''}${(plId()&&plPriceOf(p)!=null)?'<span class="pl-tag">'+(plExclusive[p.id]?'eksklusif':'khusus')+'</span>':''}</div>
-    </div>`).join('') + exAdd;
+    </div>`).join('') + offHtml + exAdd;
   renderAZ(sort==='name', list);
 }
 function stickyH(){ const a=document.getElementById('pos-topbar'), b=document.getElementById('prod-search-wrap'); return (a?a.offsetHeight:0)+(b?b.offsetHeight:0); }
@@ -1309,7 +1320,17 @@ function startManualTx(){
 // ===== CHANNEL: TOKO / GOFOOD =====
 let channel = 'toko';
 let priceLists = [], plPrices = {}, plExclusive = {};
-function visibleNow(p){ const ex = plExclusive[p.id]; return ex==null || plId()===ex; }
+async function activateProduct(id){
+  const p = products.find(x=>x.id===id); if(!p) return;
+  const cab = (BRANCHES[currentBranch]||currentBranch).replace('Jl. ','');
+  if(!confirm('Item "'+dispName(p)+'" tidak dijual di '+cab+'.\n\nAktifkan di '+cab+'?')) return;
+  const { error } = await sb.rpc('pos_activate_product', { p_product_id: id, p_branch_id: currentBranch });
+  if(error){ toast('Gagal aktifkan: '+error.message); return; }
+  p.inactive = false;
+  if(!categories.includes(p.category_id)){ categories = (window._catOrder||[]).filter(cid=>products.some(x=>x.category_id===cid && !x.inactive)); renderCatTabs(); }
+  renderProducts(); toast('✅ '+dispName(p)+' aktif di '+cab);
+}
+function visibleNow(p){ if(p.inactive) return false; const ex = plExclusive[p.id]; return ex==null || plId()===ex; }
 async function addExclusiveProduct(){
   if(!canManageTx() || !plId()) return;
   const lid = plId(), lname = plName(lid);
