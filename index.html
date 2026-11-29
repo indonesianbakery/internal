@@ -4210,7 +4210,7 @@ async function sendStokWA(ev){
   } finally { _waBusy = false; if (link) link.style.opacity=''; }
 }
 // ===== LINK TETAP KONDISI RAK (langsung dari database, tidak kedaluwarsa) =====
-function rakUrl(token){ return location.origin+location.pathname.replace(/[^/]*$/,'')+'laporan/#rak.'+token; }
+function rakUrl(token,kind){ return location.origin+location.pathname.replace(/[^/]*$/,'')+'laporan/#'+(kind||'rak')+'.'+token; }
 function closeRakLinks(){ document.getElementById('rak-modal').classList.remove('open'); }
 async function openRakLinks(reset){
   const body=document.getElementById('rak-body'); document.getElementById('rak-modal').classList.add('open');
@@ -4219,11 +4219,13 @@ async function openRakLinks(reset){
   for(const b of Object.keys(BRANCHES)){
     const { data, error } = await sb.rpc('get_shelf_link',{p_branch_id:b,p_reset:reset===b});
     if(error||!data){ h+='<div class="fin-note">'+BRANCHES[b]+': gagal ('+(error?finEsc(error.message):'kosong')+'). Pastikan login sebagai Master/Manager.</div>'; continue; }
-    const u=rakUrl(data);
-    h+='<div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:10px"><div style="font-weight:700;margin-bottom:6px">'+BRANCHES[b]+'</div>'
-      +'<input class="kor-input mono" readonly value="'+u+'" onclick="this.select()" style="font-size:11px">'
-      +'<div style="display:flex;gap:6px;margin-top:8px"><button class="mini-btn" style="flex:1" onclick="rakCopy(\''+u+'\')">📋 Salin</button><a class="mini-btn" style="flex:1;text-align:center;text-decoration:none" target="_blank" href="https://wa.me/?text='+encodeURIComponent('Kondisi rak '+BRANCHES[b]+' (selalu terbaru):\n'+u)+'">💬 Kirim WA</a><a class="mini-btn" style="flex:1;text-align:center;text-decoration:none" target="_blank" href="'+u+'">👁 Buka</a></div>'
-      +'<button class="del-btn" style="width:100%;margin-top:8px;font-size:11px;padding:6px" onclick="if(confirm(\'Ganti link '+BRANCHES[b]+'? Link lama langsung tidak berlaku.\'))openRakLinks(\''+b+'\')">Ganti link (kalau bocor)</button></div>';
+    const u=rakUrl(data), uc=rakUrl(data,'closing');
+    const linkBox=(lbl,url,wa)=>'<div style="font-size:12px;font-weight:600;margin-top:8px">'+lbl+'</div><input class="kor-input mono" readonly value="'+url+'" onclick="this.select()" style="font-size:11px">'
+      +'<div style="display:flex;gap:6px;margin-top:6px"><button class="mini-btn" style="flex:1" onclick="rakCopy(\''+url+'\')">📋 Salin</button><a class="mini-btn" style="flex:1;text-align:center;text-decoration:none" target="_blank" href="https://wa.me/?text='+encodeURIComponent(wa+'\n'+url)+'">💬 Kirim WA</a><a class="mini-btn" style="flex:1;text-align:center;text-decoration:none" target="_blank" href="'+url+'">👁 Buka</a></div>';
+    h+='<div style="border:1px solid var(--border);border-radius:12px;padding:10px 12px;margin-top:10px"><div style="font-weight:700">'+BRANCHES[b]+'</div>'
+      +linkBox('🟢 Live (update tiap menit)',u,'Kondisi rak '+BRANCHES[b]+' (selalu terbaru):')
+      +linkBox('🌙 Laporan closing (sisa saat Tutup Hari)',uc,'Laporan closing '+BRANCHES[b]+' (sisa roti saat tutup):')
+      +'<button class="del-btn" style="width:100%;margin-top:8px;font-size:11px;padding:6px" onclick="if(confirm(\'Ganti link '+BRANCHES[b]+'? Link live & closing yang lama langsung tidak berlaku.\'))openRakLinks(\''+b+'\')">Ganti link (kalau bocor)</button></div>';
   }
   body.innerHTML='<div class="modal-title">🔗 Link tetap kondisi rak</div><div class="modal-sub">Link ini selalu menampilkan stok rak <b>saat dibuka</b> (bukan potret) dan tidak kedaluwarsa. Tempel di grup WhatsApp, lalu pin. Siapa pun yang punya link bisa melihat stok, jadi jangan disebar ke luar tim.</div>'+h+'<button class="pp-close" onclick="closeRakLinks()">Tutup</button>';
 }

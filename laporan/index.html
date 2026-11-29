@@ -114,7 +114,7 @@ function renderStok(){
     b.onclick=function(){S.f=(S.f===t[0])?'all':t[0];renderStok();};tiles.appendChild(b);});
   app.appendChild(tiles);
   var lc=larisCard(P.laris);if(lc)app.appendChild(lc);
-  if(P.pos!==undefined)app.appendChild(posCard(P.pos,'Penjualan POS hari ini'));
+  if(P.pos!==undefined)app.appendChild(posCard(P.pos,D.closing?'Penjualan POS hari itu':'Penjualan POS hari ini'));
   var q=el('input','search');q.type='search';q.placeholder='Cari roti…';q.value=S.q;q.setAttribute('aria-label','Cari roti');
   q.oninput=function(){S.q=q.value;renderStok();var n=document.querySelector('.search');if(n){n.focus();n.setSelectionRange(n.value.length,n.value.length);}};
   app.appendChild(q);
@@ -154,10 +154,10 @@ function renderHarian(){
 }
 function show(){
   var P=D.payload||{},cab=P.cabang||'',tgl=P.tgl||fmtDate(D.report_date);
-  document.getElementById('ttl').textContent=D.kind==='harian'?'Laporan Harian':(D.live?'Kondisi Rak Sekarang':'Laporan Stok');
+  document.getElementById('ttl').textContent=D.kind==='harian'?'Laporan Harian':(D.closing?'Laporan Closing':(D.live?'Kondisi Rak Sekarang':'Laporan Stok'));
   document.getElementById('sub').textContent=[cab,tgl,P.jam].filter(Boolean).join(' · ');
   document.title=(D.kind==='harian'?'Laporan Harian':'Laporan Stok')+' · '+cab;
-  document.getElementById('ft').textContent=D.live?'Kondisi rak langsung dari database, diperbarui otomatis tiap 1 menit (terakhir '+stamp(D.created_at)+'). Link tetap. Indonesian Bakery.':'Potret data saat dibuat'+(D.created_at?' ('+stamp(D.created_at)+')':'')+'. Link berlaku 60 hari. Indonesian Bakery.';
+  document.getElementById('ft').textContent=D.closing?'Sisa roti saat closing (hitungan rak terakhir'+(P.by?' oleh '+P.by:'')+'). Link tetap, otomatis ganti tiap ada closing baru. Indonesian Bakery.':D.live?'Kondisi rak langsung dari database, diperbarui otomatis tiap 1 menit (terakhir '+stamp(D.created_at)+'). Link tetap. Indonesian Bakery.':'Potret data saat dibuat'+(D.created_at?' ('+stamp(D.created_at)+')':'')+'. Link berlaku 60 hari. Indonesian Bakery.';
   if(D.kind==='harian')renderHarian();else renderStok();
 }
 function token(){var h=(location.hash||'').replace(/^#/,'');if(!h){var m=/[?&]t=([^&]+)/.exec(location.search||'');h=m?decodeURIComponent(m[1]):'';}return h.trim();}
@@ -170,8 +170,18 @@ function loadLive(t){
     var keep=window.scrollY;D={kind:'stok',live:true,created_at:j.now,payload:{cabang:j.cabang,thr:j.thr,items:j.items,pos:j.pos,laris:(j.laris?{days:j.laris.days,total:j.laris.total,habis:j.laris.habis}:null),jam:new Date(j.now).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})}};show();window.scrollTo(0,keep);})
   .catch(function(){if(!D)message('📡','Tidak bisa memuat','Periksa koneksi internet, lalu coba lagi.',true);});
 }
+function loadClosing(t){
+  fetch(SB_URL+'/rest/v1/rpc/get_shelf_closing',{method:'POST',headers:{'apikey':SB_KEY,'Authorization':'Bearer '+SB_KEY,'Content-Type':'application/json'},body:JSON.stringify({p_token:t})})
+  .then(function(r){if(!r.ok)throw new Error('http '+r.status);return r.json();})
+  .then(function(j){if(!j){message('⌛','Link tidak valid','Link ini sudah diganti atau salah. Minta link terbaru ke pemilik.');return;}
+    if(j.none){message('🌙','Belum ada closing',(j.cabang||'')+' belum pernah Tutup Hari. Laporan muncul setelah hitungan closing disimpan.');return;}
+    var keep=window.scrollY,ct=new Date(j.closing_at);
+    D={kind:'stok',closing:true,created_at:j.closing_at,report_date:j.tgl,payload:{cabang:j.cabang,by:j.by,thr:j.thr,items:j.items,pos:j.pos,tgl:fmtDate(j.tgl),jam:'closing '+ct.toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'})}};show();window.scrollTo(0,keep);})
+  .catch(function(){if(!D)message('📡','Tidak bisa memuat','Periksa koneksi internet, lalu coba lagi.',true);});
+}
 function load(){
   var t=token();S={q:'',f:'all',open:null};clearInterval(RT);
+  if(/^closing\.[0-9a-f]{32}$/i.test(t)){app.textContent='';for(var c=0;c<3;c++)app.appendChild(el('div','sk'));D=null;var ck=t.slice(8);loadClosing(ck);RT=setInterval(function(){if(!document.hidden)loadClosing(ck);},300000);return;}
   if(/^rak\.[0-9a-f]{32}$/i.test(t)){app.textContent='';for(var k=0;k<3;k++)app.appendChild(el('div','sk'));D=null;var tk=t.slice(4);loadLive(tk);RT=setInterval(function(){if(!document.hidden)loadLive(tk);},60000);return;}
   if(!/^[0-9a-f]{32}$/i.test(t)){message('🔗','Link tidak lengkap','Buka laporan lewat link yang dikirim di WhatsApp.');return;}
   app.textContent='';for(var i=0;i<3;i++)app.appendChild(el('div','sk'));
