@@ -535,11 +535,14 @@ body.public-receipt #btn-thermal, body.public-receipt #btn-ble, body.public-rece
     <div class="sheet-sub" id="shift-open-sub"></div>
     <div id="shift-open-prev"></div>
     <div id="shift-open-count">
-      <div class="v-step" style="display:flex;align-items:center;gap:8px;">Hitung uang di laci per lembar <button class="gf-edit" style="margin-left:auto;font-size:12px;padding:5px 10px;" onclick="fillPrevDenoms('open')">↺ Isi seperti terakhir</button></div>
-      <div id="denom-open"></div>
-      <div class="form-row" style="margin-top:10px;">
-        <label class="form-lbl">Kas awal (otomatis)</label>
-        <input class="form-inp mono" id="shift-open-cash" readonly placeholder="0" style="font-size:20px;font-weight:800;text-align:right;background:var(--g-light);">
+      <div class="form-row" style="margin-top:4px;">
+        <label class="form-lbl">💵 Kas awal di laci (Rp)</label>
+        <input class="form-inp mono" id="shift-open-cash" inputmode="numeric" placeholder="0" oninput="fmtMoneyInp(this);onCashType('open')" style="font-size:20px;font-weight:800;text-align:right;">
+      </div>
+      <button class="sheet-btn ghost" style="margin:8px 0 0;font-size:13px;padding:9px;" onclick="toggleDenom('open')" id="dn-tog-open">🧮 Hitung per lembar (opsional)</button>
+      <div id="dn-wrap-open" class="hidden">
+        <div class="v-step" style="display:flex;align-items:center;gap:8px;">Per lembar <button class="gf-edit" style="margin-left:auto;font-size:12px;padding:5px 10px;" onclick="fillPrevDenoms('open')">↺ Isi seperti terakhir</button></div>
+        <div id="denom-open"></div>
       </div>
       <button class="sheet-btn primary" id="btn-open-shift" onclick="submitOpenShift(false)">Buka Shift</button>
     </div>
@@ -554,11 +557,14 @@ body.public-receipt #btn-thermal, body.public-receipt #btn-ble, body.public-rece
     <div class="sheet-title">🔒 Tutup Shift</div>
     <div class="sheet-sub" id="shift-close-sub"></div>
     <div id="shift-close-summary"></div>
-    <div class="v-step" style="margin-top:14px;display:flex;align-items:center;gap:8px;">Hitung uang di laci per lembar <button class="gf-edit" style="margin-left:auto;font-size:12px;padding:5px 10px;" onclick="fillPrevDenoms('close')">↺ Isi seperti terakhir</button></div>
-    <div id="denom-close"></div>
-    <div class="form-row" style="margin-top:10px;">
-      <label class="form-lbl">Total dihitung (otomatis)</label>
-      <input class="form-inp mono" id="shift-close-cash" readonly placeholder="0" style="font-size:20px;font-weight:800;text-align:right;background:var(--g-light);">
+    <div class="form-row" style="margin-top:14px;">
+      <label class="form-lbl">💵 Total uang di laci (Rp)</label>
+      <input class="form-inp mono" id="shift-close-cash" inputmode="numeric" placeholder="0" oninput="fmtMoneyInp(this);onCashType('close')" style="font-size:20px;font-weight:800;text-align:right;">
+    </div>
+    <button class="sheet-btn ghost" style="margin:8px 0 0;font-size:13px;padding:9px;" onclick="toggleDenom('close')" id="dn-tog-close">🧮 Hitung per lembar (opsional)</button>
+    <div id="dn-wrap-close" class="hidden">
+      <div class="v-step" style="display:flex;align-items:center;gap:8px;">Per lembar <button class="gf-edit" style="margin-left:auto;font-size:12px;padding:5px 10px;" onclick="fillPrevDenoms('close')">↺ Isi seperti terakhir</button></div>
+      <div id="denom-close"></div>
     </div>
     <div class="change-box" id="shift-diff-box"><div class="lbl" id="shift-diff-lbl">Selisih</div><div class="val" id="shift-diff-val">-</div></div>
     <div class="form-row" style="margin-top:12px;">
@@ -893,27 +899,41 @@ const DENOMS = [100000,50000,20000,10000,5000,2000,1000,500,200,100];
 const denomState = { open:{}, close:{} };
 function denomTotal(k){ return DENOMS.reduce((t,v)=>t+v*(denomState[k][v]||0),0); }
 function denomJson(k){ const o={}; DENOMS.forEach(v=>{ if(denomState[k][v]) o[v]=denomState[k][v]; }); return Object.keys(o).length?o:null; }
-function renderDenoms(k){
+function renderDenoms(k, keepInput){
   document.getElementById('denom-'+k).innerHTML = '<div class="dn-grid">' + DENOMS.map(v=>{
     const q = denomState[k][v]||0;
     return `<div class="dn-row"><span class="dn-v">${v>=1000?(v/1000)+'rb':v}</span>
       <span class="dn-q"><button onclick="dAdj('${k}',${v},-1)">−</button><input inputmode="numeric" value="${q||''}" placeholder="0" onfocus="this.select()" oninput="dSet('${k}',${v},this.value)"><button onclick="dAdj('${k}',${v},1)">+</button></span>
       <span class="dn-s" id="dn-${k}-${v}">${q?rp(v*q):''}</span></div>`;
   }).join('') + '</div>';
-  denomSync(k);
+  denomSync(k, keepInput);
 }
 function dAdj(k,v,d){ denomState[k][v] = Math.max(0,(denomState[k][v]||0)+d); renderDenoms(k); }
 function dSet(k,v,val){ denomState[k][v] = Math.max(0, parseInt(String(val).replace(/\D/g,''))||0); const el=document.getElementById('dn-'+k+'-'+v); if(el) el.textContent = denomState[k][v]?rp(v*denomState[k][v]):''; denomSync(k); }
-function denomSync(k){
+function cashInp(k){ return document.getElementById(k==='open'?'shift-open-cash':'shift-close-cash'); }
+function cashVal(k){ return parseMoney(cashInp(k).value||'0')||0; }
+function cashEmpty(k){ return cashInp(k).value.trim()===''; }
+function toggleDenom(k, force){
+  const w = document.getElementById('dn-wrap-'+k);
+  const show = force!=null ? force : w.classList.contains('hidden');
+  w.classList.toggle('hidden', !show);
+  document.getElementById('dn-tog-'+k).textContent = show ? '✕ Tutup hitung per lembar' : '🧮 Hitung per lembar (opsional)';
+}
+// ketik nominal langsung -> rincian lembar dikosongin biar gak bentrok
+function onCashType(k){
+  if(denomJson(k)){ denomState[k] = {}; document.getElementById('denom-'+k).innerHTML=''; renderDenoms(k, true); }
+  if(k==='close'){ calcShiftDiff(); calcSetor(); }
+}
+function denomSync(k, keepInput){
   const t = denomTotal(k), any = !!denomJson(k);
-  const inp = document.getElementById(k==='open'?'shift-open-cash':'shift-close-cash');
-  inp.value = any ? t.toLocaleString('id-ID') : '';
+  const inp = cashInp(k);
+  if(!keepInput && (any || !document.getElementById('dn-wrap-'+k).classList.contains('hidden'))) inp.value = any ? t.toLocaleString('id-ID') : '';
   if(k==='close'){ calcShiftDiff(); calcSetor(); }
 }
 function fillEstDenoms(){
   if(!drawerEst){ toast('Perkiraan belum ada'); return; }
   const o = {}; NOTE_LIST.forEach(v=>{ if(drawerEst[v]>0) o[v]=drawerEst[v]; });
-  denomState.close = o; renderDenoms('close');
+  denomState.close = o; toggleDenom('close', true); renderDenoms('close');
   toast('Diisi dari perkiraan · cocokin sama uang fisik ya');
 }
 function realDenoms(o){ if(!o || typeof o!=='object') return null; const r={}; DENOMS.forEach(v=>{ const q=parseInt(o[v]); if(q>0) r[v]=q; }); return Object.keys(r).length ? r : null; }
@@ -931,7 +951,7 @@ async function fillPrevDenoms(k){
   }
   if(!src){ toast('Belum ada rincian lembar yang tersimpan'); return; }
   denomState[k] = Object.assign({}, src);
-  renderDenoms(k);
+  toggleDenom(k, true); renderDenoms(k);
   toast('Diisi dari '+from+' · cek & sesuaikan lagi ya');
 }
 let _prevFloat = null;
@@ -941,7 +961,7 @@ async function lastFloat(){
 }
 async function openShiftOpenSheet(){
   document.getElementById('shift-open-sub').textContent = BRANCHES[currentBranch]+' · '+currentUser.nama;
-  denomState.open = {}; renderDenoms('open');
+  denomState.open = {}; cashInp('open').value=''; toggleDenom('open', false); renderDenoms('open');
   document.getElementById('shift-open-prev').innerHTML = '';
   document.getElementById('shift-open-count').style.display = '';
   openSheet('sheet-shift-open');
@@ -961,8 +981,8 @@ async function openShiftOpenSheet(){
 function calcSetor(){
   const el = document.getElementById('shift-setor'); if(!el) return;
   const fv = document.getElementById('shift-float-next').value;
-  if(!denomJson('close') || fv===''){ el.textContent=''; return; }
-  const counted = denomTotal('close'), fl = parseMoney(fv);
+  if(cashEmpty('close') || fv===''){ el.textContent=''; return; }
+  const counted = cashVal('close'), fl = parseMoney(fv);
   el.innerHTML = fl>counted ? '<span style="color:var(--r);font-weight:700;">Modal lebih besar dari uang di laci</span>' : 'Disetor / diambil: <b>'+rp(counted-fl)+'</b>';
 }
 async function submitOpenShift(useFloat){
@@ -970,8 +990,8 @@ async function submitOpenShift(useFloat){
   let cash, denoms;
   if(useFloat){ cash = _prevFloat||0; denoms = { sesuai_modal: true }; }
   else {
-    cash = denomTotal('open'); denoms = denomJson('open');
-    if(!denoms && !confirm('Kas awal Rp0? (belum ada lembar yang diisi)')) return;
+    cash = cashVal('open'); denoms = denomJson('open');
+    if(!cash && !confirm('Kas awal Rp0?')) return;
   }
   btn.disabled = true;
   const { error } = await sb.rpc('open_pos_shift', { p_branch_id: currentBranch, p_opened_by: currentUser.nama, p_opening_cash: cash, p_denoms: denoms });
@@ -1008,7 +1028,7 @@ async function openCloseShift(){
   }
   document.getElementById('shift-close-summary').innerHTML = html;
   document.getElementById('shift-close-note').value = '';
-  denomState.close = {}; renderDenoms('close');
+  denomState.close = {}; cashInp('close').value=''; toggleDenom('close', false); renderDenoms('close');
   document.getElementById('shift-float-next').value = '';
   calcShiftDiff(); calcSetor();
   openSheet('sheet-shift-close');
@@ -1028,8 +1048,8 @@ function calcShiftDiff(){
 }
 async function submitCloseShift(){
   const inp = document.getElementById('shift-close-cash');
-  if(!denomJson('close') && !confirm('Uang di laci Rp0? (belum ada lembar yang diisi)')) return;
-  const counted = denomTotal('close');
+  if(!cashVal('close') && !confirm('Uang di laci Rp0?')) return;
+  const counted = cashVal('close');
   const fvRaw = document.getElementById('shift-float-next').value;
   const floatNext = fvRaw==='' ? null : parseMoney(fvRaw);
   if(floatNext!=null && floatNext>counted){ toast('Modal besok gak boleh lebih dari uang di laci'); return; }
