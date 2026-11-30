@@ -4210,7 +4210,7 @@ async function sendStokWA(ev){
   } finally { _waBusy = false; if (link) link.style.opacity=''; }
 }
 // ===== LINK TETAP KONDISI RAK (langsung dari database, tidak kedaluwarsa) =====
-function rakUrl(token,kind){ return location.origin+location.pathname.replace(/[^/]*$/,'')+'laporan/#'+(kind||'rak')+'.'+token; }
+function rakUrl(token,kind){ const base=location.origin+location.pathname.replace(/[^/]*$/,'')+'laporan/#'; return /^[0-9a-f]{32}$/i.test(token) ? base+(kind||'rak')+'.'+token : base+token+(kind==='closing'?'-closing':''); }
 function closeRakLinks(){ document.getElementById('rak-modal').classList.remove('open'); }
 async function openRakLinks(reset){
   const body=document.getElementById('rak-body'); document.getElementById('rak-modal').classList.add('open');

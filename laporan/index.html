@@ -181,6 +181,11 @@ function loadClosing(t){
 }
 function load(){
   var t=token();S={q:'',f:'all',open:null};clearInterval(RT);
+  var sc=/^([a-z]+-[a-z0-9]{5})(-closing)?$/i.exec(t);
+  if(sc){app.textContent='';for(var s2=0;s2<3;s2++)app.appendChild(el('div','sk'));D=null;var code=sc[1].toLowerCase();
+    if(sc[2]){loadClosing(code);RT=setInterval(function(){if(!document.hidden)loadClosing(code);},300000);}
+    else{loadLive(code);RT=setInterval(function(){if(!document.hidden)loadLive(code);},60000);}
+    return;}
   if(/^closing\.[0-9a-f]{32}$/i.test(t)){app.textContent='';for(var c=0;c<3;c++)app.appendChild(el('div','sk'));D=null;var ck=t.slice(8);loadClosing(ck);RT=setInterval(function(){if(!document.hidden)loadClosing(ck);},300000);return;}
   if(/^rak\.[0-9a-f]{32}$/i.test(t)){app.textContent='';for(var k=0;k<3;k++)app.appendChild(el('div','sk'));D=null;var tk=t.slice(4);loadLive(tk);RT=setInterval(function(){if(!document.hidden)loadLive(tk);},60000);return;}
   if(!/^[0-9a-f]{32}$/i.test(t)){message('🔗','Link tidak lengkap','Buka laporan lewat link yang dikirim di WhatsApp.');return;}
