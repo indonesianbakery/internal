@@ -549,6 +549,7 @@ body.public-receipt #btn-thermal, body.public-receipt #btn-ble, body.public-rece
       </div>
       <button class="sheet-btn primary" id="btn-open-shift" onclick="submitOpenShift(false)">Buka Shift</button>
     </div>
+    <button class="sheet-btn ghost" id="btn-shift-open-branch" onclick="closeSheet('sheet-shift-open');openBranchSwitch()" style="display:none;">📍 Pindah cabang</button>
     <button class="sheet-btn ghost" onclick="closeSheet('sheet-shift-open');logoutPos()">Keluar</button>
   </div>
 </div>
@@ -1014,6 +1015,7 @@ async function lastFloat(){
 }
 async function openShiftOpenSheet(){
   document.getElementById('shift-open-sub').textContent = BRANCHES[currentBranch]+' · '+currentUser.nama;
+  document.getElementById('btn-shift-open-branch').style.display = allowedBranches().length>1 ? '' : 'none';
   denomState.open = {}; cashInp('open').value=''; toggleDenom('open', false); renderDenoms('open');
   document.getElementById('shift-open-prev').innerHTML = '';
   document.getElementById('shift-open-count').style.display = '';
@@ -1026,7 +1028,7 @@ async function openShiftOpenSheet(){
       <div class="pf-amt">${rp(pf.float_next)}</div>
       <div style="font-size:11px;color:var(--text3);">oleh ${pf.closed_by||'-'} · ${new Date(pf.closed_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',weekday:'short',hour:'2-digit',minute:'2-digit'})}</div>
       <button class="sheet-btn primary" style="margin-top:10px;" onclick="submitOpenShift(true)">✅ Sesuai, buka shift</button>
-      <button class="sheet-btn ghost" onclick="document.getElementById('shift-open-count').style.display='';this.style.display='none'">Beda, hitung ulang per lembar</button>
+      <button class="sheet-btn ghost" onclick="document.getElementById('shift-open-count').style.display='';this.style.display='none'">Beda, isi ulang</button>
     </div>`;
     document.getElementById('shift-open-count').style.display = 'none';
   }
