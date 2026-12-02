@@ -460,6 +460,25 @@ body.font-xl{zoom:1.25;}
 .pbk-btn.pri{background:#fff;color:var(--g);}
 .pbk-btn.sec{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28);}
 .pbk-btn:active{transform:scale(.97);}
+.pbk-stats{position:relative;z-index:1;margin-top:14px;}
+.pbk-mon{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:rgba(255,255,255,.7);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;}
+.pbk-mon button{background:none;border:none;color:rgba(255,255,255,.85);font-size:16px;padding:0 6px;cursor:pointer;font-family:inherit;}
+.pbk-mon button:disabled{opacity:.3;}
+.pbk-tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
+.pbk-tile{background:rgba(255,255,255,.13);border-radius:11px;padding:9px 8px;}
+.pbk-tile small{display:block;font-size:10.5px;color:rgba(255,255,255,.72);}
+.pbk-tile b{display:block;font-size:14px;font-family:'DM Mono',monospace;margin-top:3px;white-space:nowrap;}
+.pbk-tile i{display:block;font-style:normal;font-size:10px;margin-top:2px;color:rgba(255,255,255,.7);}
+.pbk-tile.hl{background:#fff;color:var(--g);} .pbk-tile.hl small,.pbk-tile.hl i{color:var(--text2);}
+.pbk-sec{font-size:10.5px;color:rgba(255,255,255,.72);margin:12px 0 5px;}
+.pbk-bar{display:flex;height:9px;border-radius:6px;overflow:hidden;background:rgba(255,255,255,.15);}
+.pbk-bar span{display:block;height:100%;}
+.pbk-leg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:6px;font-size:11px;}
+.pbk-leg em{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;font-style:normal;vertical-align:0;}
+.pbk-top3{display:flex;flex-direction:column;gap:4px;font-size:12px;}
+.pbk-top3 div{display:flex;justify-content:space-between;gap:8px;}
+.pbk-top3 b{font-family:'DM Mono',monospace;font-weight:600;}
+.pbk-msg{font-size:11.5px;color:rgba(255,255,255,.8);line-height:1.5;}
 .fin-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
 .fin-card{background:var(--surface);border:1.5px solid var(--border);border-radius:12px;padding:10px 8px;text-align:center;cursor:pointer;}
 .fin-card.on{border-color:var(--g);background:var(--g-light);}
@@ -1428,6 +1447,7 @@ body{ max-width:none; }
         <div class="pbk-ic">📒</div>
         <div><b>Buku Kas &amp; Grafik</b><small>Pembukuan harian di Google Sheet</small></div>
       </div>
+      <div class="pbk-stats" id="pbk-stats"></div>
       <div class="pbk-btns">
         <a class="pbk-btn pri" href="https://docs.google.com/spreadsheets/d/1l5e-1TGH01iJHdtMTjoY0BJySP3qAoHQQ7GvrEKRpKQ/edit#gid=571230478" target="_blank" rel="noopener">📊 Lihat Grafik</a>
         <a class="pbk-btn sec" href="https://docs.google.com/spreadsheets/d/1l5e-1TGH01iJHdtMTjoY0BJySP3qAoHQQ7GvrEKRpKQ/edit#gid=1359439489" target="_blank" rel="noopener">✏️ Catat Transaksi</a>
@@ -1485,6 +1505,14 @@ body{ max-width:none; }
       <input class="form-input" id="set-drive-url" placeholder="https://script.google.com/macros/s/.../exec">
       <button class="add-btn" onclick="saveDriveUrl()">Simpan</button>
       <div class="add-status" id="drive-url-status"></div>
+    </div>
+    <div class="section-label">Google Sheet — Buku Kas (angka di Keuangan)</div>
+    <div class="add-card">
+      <div style="font-size:13px;color:var(--text2);margin-bottom:6px">Tempel URL Apps Script Buku Kas (dipasang di Google Sheet pembukuan) dan kode rahasianya. Angka tampil di kartu Buku Kas halaman Keuangan, khusus Super Admin. Tersimpan privat.</div>
+      <input class="form-input" id="set-bukukas-url" placeholder="https://script.google.com/macros/s/.../exec">
+      <input class="form-input" id="set-bukukas-secret" placeholder="Kode rahasia" autocomplete="off" style="margin-top:6px">
+      <button class="add-btn" onclick="saveBukuKasScript()">Simpan</button>
+      <div class="add-status" id="bukukas-script-status"></div>
     </div>
     <div class="section-label">Google Apps Script — Kirim Jadwal</div>
     <div class="add-card">
@@ -2857,6 +2885,7 @@ function finBranches(){ const v=document.getElementById('fin-branch').value; ret
 function openKeuangan(){
   show('keuangan'); try{ sheetBrRender(); }catch(_){}
   var pbk=document.getElementById('pbk-card'); if(pbk) pbk.style.display=(currentUser&&currentUser.role==='master')?'':'none';
+  if(currentUser&&currentUser.role==='master') loadBukuKas();
   const sel=document.getElementById('fin-branch');
   sel.innerHTML=Object.keys(BRANCHES).map(b=>'<option value="'+b+'">'+BRANCHES[b]+'</option>').join('')+'<option value="all">Semua cabang</option>';
   sel.value=branch;
@@ -3679,6 +3708,59 @@ async function saveDriveUrl(){
   if (res && res.error) { el.textContent = 'Gagal: ' + res.error.message; el.className = 'add-status err'; return; }
   driveScriptUrl = v; el.textContent = '✓ Tersimpan'; el.className = 'add-status ok'; setTimeout(()=>{ el.textContent = ''; }, 1800);
 }
+// ===== BUKU KAS (angka dari Google Sheet pembukuan, khusus Super Admin) =====
+let _pbk = null, _pbkIdx = -1;
+function pbkRp(n){ n=+n||0; const a=Math.abs(n), s=n<0?'-':''; if(a>=1e9) return s+'Rp'+(a/1e9).toFixed(1).replace('.',',')+' M'; if(a>=1e6) return s+'Rp'+(a/1e6).toFixed(1).replace('.',',')+' jt'; if(a>=1e3) return s+'Rp'+Math.round(a/1e3)+' rb'; return s+'Rp'+a; }
+function pbkMonthName(ym){ const p=String(ym).split('-'); const M=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']; return (M[(+p[1]||1)-1]||'')+' '+p[0]; }
+async function loadBukuKas(force){
+  const box=document.getElementById('pbk-stats'); if(!box) return;
+  const p=await getPrivateSettings();
+  const url=p&&p.bukukas_url, sec=p&&p.bukukas_secret;
+  if(!url||!sec){ box.innerHTML='<div class="pbk-msg">Pasang script Buku Kas di Pengaturan untuk menampilkan angka di sini.</div>'; return; }
+  if(_pbk && !force){ renderBukuKas(); return; }
+  box.innerHTML='<div class="pbk-msg">Memuat angka…</div>';
+  try{
+    const res=await fetch(url+(url.indexOf('?')<0?'?':'&')+'secret='+encodeURIComponent(sec));
+    const j=await res.json();
+    if(!j||!j.ok) throw new Error(j&&j.error||'gagal');
+    _pbk=(j.months||[]).filter(m=>m&&m.bulan); _pbkIdx=_pbk.length-1; renderBukuKas();
+  }catch(e){ box.innerHTML='<div class="pbk-msg">⚠️ Angka belum bisa dimuat. Cek URL &amp; kode rahasia di Pengaturan.</div>'; }
+}
+function pbkStep(d){ if(!_pbk) return; _pbkIdx=Math.max(0,Math.min(_pbk.length-1,_pbkIdx+d)); renderBukuKas(); }
+function renderBukuKas(){
+  const box=document.getElementById('pbk-stats'); if(!box||!_pbk) return;
+  if(!_pbk.length){ box.innerHTML='<div class="pbk-msg">Belum ada transaksi di Sheet.</div>'; return; }
+  const m=_pbk[_pbkIdx], prev=_pbk[_pbkIdx-1];
+  const dl=(cur,old,inv)=>{ if(!old) return ''; const d=cur-old; if(!old||!d) return '<i>sama dg bln lalu</i>'; const pc=Math.round(Math.abs(d)/Math.abs(old)*100); return '<i>'+(d>0?'▲ ':'▼ ')+pc+'% vs bln lalu</i>'; };
+  const MC={Cash:'#E7B95A',QRIS:'#7FB2E5',Transfer:'#C3A6E8',Gojek:'#6FCF97'};
+  const tot=Object.values(m.metode||{}).reduce((a,b)=>a+(+b||0),0);
+  const bar=Object.keys(MC).map(k=>{ const v=+((m.metode||{})[k])||0; return v>0?'<span style="width:'+(v/tot*100)+'%;background:'+MC[k]+'"></span>':''; }).join('');
+  const leg=Object.keys(MC).filter(k=>(+((m.metode||{})[k])||0)>0).map(k=>'<span><em style="background:'+MC[k]+'"></em>'+k+' '+Math.round(m.metode[k]/tot*100)+'%</span>').join('');
+  const jen=Object.entries(m.jenis||{}).filter(e=>+e[1]>0).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  box.innerHTML='<div class="pbk-mon"><button onclick="pbkStep(-1)"'+(_pbkIdx<=0?' disabled':'')+'>‹</button><span>'+pbkMonthName(m.bulan)+'</span><button onclick="pbkStep(1)"'+(_pbkIdx>=_pbk.length-1?' disabled':'')+'>›</button></div>'
+    +'<div class="pbk-tiles">'
+    +'<div class="pbk-tile"><small>Pemasukan</small><b>'+pbkRp(m.pemasukan)+'</b>'+dl(m.pemasukan,prev&&prev.pemasukan)+'</div>'
+    +'<div class="pbk-tile"><small>Pengeluaran</small><b>'+pbkRp(m.pengeluaran)+'</b>'+dl(m.pengeluaran,prev&&prev.pengeluaran)+'</div>'
+    +'<div class="pbk-tile hl"><small>Bersih</small><b>'+pbkRp(m.bersih)+'</b>'+(m.pemasukan?'<i>margin '+Math.round(m.bersih/m.pemasukan*100)+'%</i>':'')+'</div>'
+    +'</div>'
+    +(tot>0?'<div class="pbk-sec">Metode pembayaran</div><div class="pbk-bar">'+bar+'</div><div class="pbk-leg">'+leg+'</div>':'')
+    +(jen.length?'<div class="pbk-sec">Pengeluaran terbesar</div><div class="pbk-top3">'+jen.map(e=>'<div><span>'+e[0]+'</span><b>'+pbkRp(e[1])+' · '+Math.round(e[1]/(m.pengeluaran||1)*100)+'%</b></div>').join('')+'</div>':'');
+}
+async function loadBukuKasSetting(){
+  const p = await getPrivateSettings();
+  const u = document.getElementById('set-bukukas-url'), s = document.getElementById('set-bukukas-secret');
+  if (u) u.value = (p && p.bukukas_url) || ''; if (s) s.value = (p && p.bukukas_secret) || '';
+}
+async function saveBukuKasScript(){
+  const u = document.getElementById('set-bukukas-url').value.trim(), s = document.getElementById('set-bukukas-secret').value.trim(), el = document.getElementById('bukukas-script-status');
+  const bad = m => { el.textContent = m; el.className = 'add-status err'; };
+  if (u && !/^https:\/\/script\.google\.com\/macros\/s\/\S+\/exec$/.test(u)) return bad('URL harus dari Deploy → Web app dan berakhiran /exec');
+  if (u && !s) return bad('Isi kode rahasia (sama dengan yang ada di script)');
+  let r = await setPrivateSetting('bukukas_url', u);
+  if (!(r && r.error)) r = await setPrivateSetting('bukukas_secret', s);
+  if (r && r.error) return bad('Gagal: ' + r.error.message);
+  _pbk = null; el.textContent = '✓ Tersimpan'; el.className = 'add-status ok'; setTimeout(()=>{ el.textContent = ''; }, 1800);
+}
 async function loadJadwalScriptSetting(){
   const p = await getPrivateSettings();
   const u = document.getElementById('set-jadwal-url'), s = document.getElementById('set-jadwal-secret');
@@ -4289,7 +4371,7 @@ function show(name) {
   if(name==='admin')loadUsers();
   if(name==='products')loadProductManagement();
   if(name==='faq')renderFAQ();
-  if(name==='settings'){ document.getElementById('set-threshold').value=thresholdSedikit; document.getElementById('set-wa').value=waMaster; loadSheetUrlSetting(); loadDriveUrlSetting(); loadJadwalScriptSetting(); }
+  if(name==='settings'){ document.getElementById('set-threshold').value=thresholdSedikit; document.getElementById('set-wa').value=waMaster; loadSheetUrlSetting(); loadDriveUrlSetting(); loadJadwalScriptSetting(); loadBukuKasSetting(); }
   window.scrollTo(0,0);
 }
 
