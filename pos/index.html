@@ -1631,7 +1631,7 @@ function renderVariant(){
     html += `<div class="v-opt${q?' sel':''}" onclick="vAdj(${p.id},1)">
       <button class="fav-btn${favIds.includes(p.id)?' on':''}" onclick="event.stopPropagation();toggleFav(${p.id}).then(()=>renderVariant())">${favIds.includes(p.id)?'★':'☆'}</button>
       <div class="vn" style="padding-right:22px;">${label}</div><div class="vs">Di rak: ${Math.max(0,p.stok||0)}</div><div class="vp">${pr==null?'-':rp(pr)}</div>${(channel!=='toko'&&canManageTx())?`<button class="gf-edit" onclick="event.stopPropagation();setChannelPrice(${p.id}).then(()=>renderVariant())">✏️ harga</button>`:''}
-      ${addons.map(ad=>{ const on = (vSel.add[p.id]||[]).includes(ad.id); const ap = priceOf(ad);
+      ${addons.filter(ad=>addonFits(ad,p)).map(ad=>{ const on = (vSel.add[p.id]||[]).includes(ad.id); const ap = priceOf(ad);
         return `<button class="v-addon${on?' on':''}" onclick="event.stopPropagation();vToggleAdd(${p.id},${ad.id})">${on?'✓ ':''}${vParts(ad).slice(1).join(' ').trim()} ${ap!=null?'+'+rp(ap):''}</button>`; }).join('')}
       <div class="v-qty" onclick="event.stopPropagation()"><button onclick="vAdj(${p.id},-1)">−</button><span>${q}</span><button onclick="vAdj(${p.id},1)">+</button></div>
     </div>`;
@@ -1648,6 +1648,12 @@ function vAdj(id, d){
   if(d>0 && priceOf(p)==null){ if(canManageTx()) setGofoodPrice(p.id); else toast('Harga GoFood belum diisi, minta manager'); return; }
   vSel.qty[id] = Math.max(0,(vSel.qty[id]||0)+d);
   renderVariant();
+}
+// tambahan cuma nempel ke varian dengan "jalur" yang sama: "Burger | Burger | + keju" -> cuma ke Burger > Burger > ...
+function addonFits(ad, p){
+  const a = vParts(ad).map(x=>x.trim()), m = vParts(p).map(x=>x.trim());
+  const k = a.findIndex((x,i)=>i>0 && x.startsWith('+'));
+  return a.slice(0,k).every((x,i)=>m[i]===x);
 }
 function vToggleAdd(mainId, addId){
   const a = vSel.add[mainId] = vSel.add[mainId]||[];
