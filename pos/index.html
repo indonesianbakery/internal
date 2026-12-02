@@ -258,6 +258,8 @@ body.gofood-mode .prod-card .pr{color:#00880F;}
 .v-tabs{display:flex;gap:8px;flex-wrap:wrap;}
 .v-tab{border:1.5px solid var(--border);border-radius:20px;background:#fff;padding:8px 16px;font-family:inherit;font-size:14px;font-weight:800;color:var(--text2);cursor:pointer;}
 .v-tab.sel{background:var(--g);border-color:var(--g);color:#fff;}
+.v-addon{display:inline-block;margin:6px 4px 0 0;padding:5px 9px;border-radius:14px;border:1.5px dashed var(--g3,#bbb);background:#fff;font-size:12px;font-weight:700;color:var(--text2);cursor:pointer;font-family:inherit;}
+.v-addon.on{border-style:solid;border-color:var(--g);background:var(--g);color:#fff;}
 .v-qty{display:flex;align-items:center;justify-content:space-between;margin-top:8px;gap:6px;}
 .v-qty button{width:32px;height:32px;border-radius:8px;border:1.5px solid var(--border);background:#fff;font-size:18px;font-weight:700;cursor:pointer;}
 .v-qty span{font-family:'DM Mono',monospace;font-weight:800;font-size:15px;}
@@ -1589,7 +1591,7 @@ function dispName(p){
 let _vGroups = [], vSel = null;
 function openVariant(gi){
   const g = _vGroups[gi]; if(!g) return;
-  vSel = { g, opt1:null, qty:{} };
+  vSel = { g, opt1:null, qty:{}, add:{} };
   document.getElementById('v-title').textContent = g;
   renderVariant(); openSheet('sheet-variant');
 }
@@ -1600,7 +1602,11 @@ function vOptHtml(label, items, onclickFn, sel){
   return `<button class="v-opt${sel?' sel':''}" onclick="${onclickFn}"><div class="vn">${label}</div><div class="vs">Di rak: ${stk}</div><div class="vp">${pr}</div></button>`;
 }
 function renderVariant(){
-  const vars = products.filter(p=>{ const a=vParts(p); return a && a[0]===vSel.g && visibleNow(p) && (activeCategoryId!=='plmenu' || inPlMenu(p)); });
+  const allVars = products.filter(p=>{ const a=vParts(p); return a && a[0]===vSel.g && visibleNow(p) && (activeCategoryId!=='plmenu' || inPlMenu(p)); });
+  // varian yang namanya diawali "+" = tambahan opsional (misal "+ keju"), nempel ke varian utama
+  const isAddon = p=>vParts(p).slice(1).some(x=>x.trim().startsWith('+'));
+  const addons = allVars.filter(isAddon), vars = allVars.filter(p=>!isAddon(p));
+  if(!vSel.add) vSel.add = {};
   const twoLevel = vars.some(p=>vParts(p).length>=3);
   if(!vSel.qty) vSel.qty = {};
   let html = '';
@@ -1625,12 +1631,14 @@ function renderVariant(){
     html += `<div class="v-opt${q?' sel':''}" onclick="vAdj(${p.id},1)">
       <button class="fav-btn${favIds.includes(p.id)?' on':''}" onclick="event.stopPropagation();toggleFav(${p.id}).then(()=>renderVariant())">${favIds.includes(p.id)?'★':'☆'}</button>
       <div class="vn" style="padding-right:22px;">${label}</div><div class="vs">Di rak: ${Math.max(0,p.stok||0)}</div><div class="vp">${pr==null?'-':rp(pr)}</div>${(channel!=='toko'&&canManageTx())?`<button class="gf-edit" onclick="event.stopPropagation();setChannelPrice(${p.id}).then(()=>renderVariant())">✏️ harga</button>`:''}
+      ${addons.map(ad=>{ const on = (vSel.add[p.id]||[]).includes(ad.id); const ap = priceOf(ad);
+        return `<button class="v-addon${on?' on':''}" onclick="event.stopPropagation();vToggleAdd(${p.id},${ad.id})">${on?'✓ ':''}${vParts(ad).slice(1).join(' ').trim()} ${ap!=null?'+'+rp(ap):''}</button>`; }).join('')}
       <div class="v-qty" onclick="event.stopPropagation()"><button onclick="vAdj(${p.id},-1)">−</button><span>${q}</span><button onclick="vAdj(${p.id},1)">+</button></div>
     </div>`;
   });
   html += '</div>';
   const ids = Object.keys(vSel.qty).filter(id=>vSel.qty[id]>0);
-  const tot = ids.reduce((t,id)=>{ const p=products.find(x=>x.id==id); return t+(p&&priceOf(p)!=null?priceOf(p)*vSel.qty[id]:0); },0);
+  const tot = ids.reduce((t,id)=>{ const p=products.find(x=>x.id==id); const adSum=(vSel.add[id]||[]).reduce((u,aid)=>{ const ad=products.find(x=>x.id===aid); return u+(ad&&priceOf(ad)!=null?priceOf(ad):0); },0); return t+(p&&priceOf(p)!=null?(priceOf(p)+adSum)*vSel.qty[id]:0); },0);
   const cnt = ids.reduce((t,id)=>t+vSel.qty[id],0);
   html += `<button class="sheet-btn primary" style="margin-top:14px;" ${cnt?'':'disabled'} onclick="vCommit()">Tambah ${cnt?cnt+' item · '+rp(tot):''}</button>`;
   document.getElementById('v-body').innerHTML = html;
@@ -1641,8 +1649,25 @@ function vAdj(id, d){
   vSel.qty[id] = Math.max(0,(vSel.qty[id]||0)+d);
   renderVariant();
 }
+function vToggleAdd(mainId, addId){
+  const a = vSel.add[mainId] = vSel.add[mainId]||[];
+  const i = a.indexOf(addId); if(i>=0) a.splice(i,1); else a.push(addId);
+  if(i<0 && !(vSel.qty[mainId]>0)) vSel.qty[mainId] = 1;
+  renderVariant();
+}
 function vCommit(){
-  Object.keys(vSel.qty).forEach(id=>{ for(let i=0;i<vSel.qty[id];i++) addToCart(Number(id)); });
+  Object.keys(vSel.qty).forEach(id=>{
+    const q = vSel.qty[id]; if(!(q>0)) return;
+    const adds = vSel.add[id]||[];
+    if(!adds.length){ addToCart(Number(id), q); return; }
+    // utama + tambahan -> baris sendiri, tambahan nempel di bawahnya
+    const p = products.find(x=>x.id==id); if(!p || priceOf(p)==null) return;
+    const label = vParts(p).slice(1).join(' ');
+    cart.push({ product_id:p.id, name:dispName(p), price:priceOf(p), qty:q, item_discount:0, is_gift:false, gift_reason:null, has_addon:true });
+    adds.forEach(aid=>{ const ad = products.find(x=>x.id===aid); if(!ad || priceOf(ad)==null) return;
+      cart.push({ product_id:ad.id, name:'  ↳ '+vParts(ad).slice(1).join(' ').trim()+' ('+label+')', price:priceOf(ad), qty:q, item_discount:0, is_gift:false, gift_reason:null, addon:true }); });
+  });
+  updateCartBar();
   closeSheet('sheet-variant');
 }
 function pickVariant(id){ addToCart(id); closeSheet('sheet-variant'); }
@@ -1655,7 +1680,7 @@ function addToCart(productId, n){
   const inCart = cart.filter(c=>c.product_id===productId).reduce((s,c)=>s+c.qty,0);
   if(ENFORCE_STOCK && inCart+n > maxStok(p)){ toast('Max '+maxStok(p)+' (sisa di rak)'); return; }
   if(!ENFORCE_STOCK && inCart+n > maxStok(p)){ overStockWarn(p, inCart+n); }
-  const existing = cart.find(c=>c.product_id===productId && !c.is_gift);
+  const existing = cart.find(c=>c.product_id===productId && !c.is_gift && !c.addon && !c.has_addon);
   if(existing) existing.qty += n;
   else cart.push({ product_id:p.id, name:dispName(p), price:priceOf(p), qty:n, item_discount:0, is_gift:false, gift_reason:null });
   updateCartBar();
