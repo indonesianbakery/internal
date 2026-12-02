@@ -1416,6 +1416,8 @@ body{ max-width:none; }
       <button class="period-btn active" data-p="7" onclick="setFinPeriod('7')">7 hari</button>
       <button class="period-btn" data-p="30" onclick="setFinPeriod('30')">30 hari</button>
       <button class="period-btn" data-p="bulan" onclick="setFinPeriod('bulan')">Bulan ini</button>
+      <button class="period-btn" data-p="lalu" onclick="setFinPeriod('lalu')">Bulan lalu</button>
+      <input type="month" class="period-btn" id="fin-month" title="Pilih bulan" style="font-family:inherit;max-width:150px" onchange="if(this.value)setFinPeriod('m:'+this.value)">
     </div>
     <select class="form-input" id="fin-branch" onchange="loadKeuangan()" style="margin-bottom:10px"></select>
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><select class="sheet-br-sel" onchange="sheetBrSet(this.value)" style="font-size:12px;padding:7px 8px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text2);font-family:inherit"></select><button class="mini-btn" onclick="sheetSendFin()">📤 Sinkron sekarang</button><span class="fin-note sheet-note" id="sheet-note-fin" style="margin:0"></span></div>
@@ -2818,7 +2820,11 @@ function finEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
 function finTodayWIB(){ return new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'}); }
 function finAddDays(ds,n){ const d=new Date(ds+'T00:00:00+07:00'); d.setTime(d.getTime()+n*86400000); return d.toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'}); }
 function finDiffDays(a,b){ return Math.round((new Date(b+'T00:00:00+07:00')-new Date(a+'T00:00:00+07:00'))/86400000); }
-function finRange(){ const to=finTodayWIB(); const from = finPeriod==='bulan' ? to.slice(0,8)+'01' : finAddDays(to,-(parseInt(finPeriod)-1)); return {from,to}; }
+function finMonthRange(ym){ const [y,m]=ym.split('-').map(Number), last=new Date(Date.UTC(y,m,0)).getUTCDate(), today=finTodayWIB(); const to=ym+'-'+String(last).padStart(2,'0'); return {from:ym+'-01', to: to>today?today:to}; }
+function finRange(){ const to=finTodayWIB();
+  if (finPeriod==='lalu') { const d=new Date(Date.UTC(+to.slice(0,4),+to.slice(5,7)-2,1)); return finMonthRange(d.toISOString().slice(0,7)); }
+  if (String(finPeriod).startsWith('m:')) return finMonthRange(finPeriod.slice(2));
+  const from = finPeriod==='bulan' ? to.slice(0,8)+'01' : finAddDays(to,-(parseInt(finPeriod)-1)); return {from,to}; }
 function finLabel(ds){ return new Date(ds+'T00:00:00+07:00').toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta',weekday:'short',day:'numeric',month:'short'}); }
 function finBranches(){ const v=document.getElementById('fin-branch').value; return v==='all' ? Object.keys(BRANCHES) : [v]; }
 
@@ -2829,7 +2835,7 @@ function openKeuangan(){
   sel.value=branch;
   loadKeuangan();
 }
-function setFinPeriod(p){ finPeriod=p; document.querySelectorAll('#fin-period-row .period-btn').forEach(b=>b.classList.toggle('active',b.dataset.p===p)); loadKeuangan(); }
+function setFinPeriod(p){ finPeriod=p; document.querySelectorAll('#fin-period-row .period-btn').forEach(b=>b.classList.toggle('active',b.dataset.p===p||(b.id==='fin-month'&&String(p).startsWith('m:')))); const fm=document.getElementById('fin-month'); if(fm&&!String(p).startsWith('m:')) fm.value=''; loadKeuangan(); }
 function setFinTab(t){
   finTab=t;
   document.querySelectorAll('#fin-tab-row .period-btn').forEach(b=>b.classList.toggle('active',b.dataset.t===t));
