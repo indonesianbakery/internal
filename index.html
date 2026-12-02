@@ -1438,7 +1438,7 @@ body{ max-width:none; }
       <button class="period-btn" data-p="30" onclick="setFinPeriod('30')">30 hari</button>
       <button class="period-btn" data-p="bulan" onclick="setFinPeriod('bulan')">Bulan ini</button>
       <button class="period-btn" data-p="lalu" onclick="setFinPeriod('lalu')">Bulan lalu</button>
-      <input type="month" class="period-btn" id="fin-month" title="Pilih bulan" style="font-family:inherit;max-width:150px" onchange="if(this.value)setFinPeriod('m:'+this.value)">
+      <select class="period-btn" id="fin-month" style="font-family:inherit" onfocus="finMonthOpts(this)" onmousedown="finMonthOpts(this)" onchange="if(this.value)setFinPeriod('m:'+this.value)"><option value="">📅 Pilih bulan</option></select>
     </div>
     <select class="form-input" id="fin-branch" onchange="loadKeuangan()" style="margin-bottom:10px"></select>
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><select class="sheet-br-sel" onchange="sheetBrSet(this.value)" style="font-size:12px;padding:7px 8px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text2);font-family:inherit"></select><button class="mini-btn" onclick="sheetSendFin()">📤 Sinkron sekarang</button><span class="fin-note sheet-note" id="sheet-note-fin" style="margin:0"></span></div>
@@ -2841,6 +2841,11 @@ function finEsc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/<
 function finTodayWIB(){ return new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'}); }
 function finAddDays(ds,n){ const d=new Date(ds+'T00:00:00+07:00'); d.setTime(d.getTime()+n*86400000); return d.toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'}); }
 function finDiffDays(a,b){ return Math.round((new Date(b+'T00:00:00+07:00')-new Date(a+'T00:00:00+07:00'))/86400000); }
+function finMonthOpts(sel){
+  if (sel.options.length>1) return;
+  const MON=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'], t=finTodayWIB(); let y=+t.slice(0,4), m=+t.slice(5,7);
+  for (let i=0;i<24;i++){ const v=y+'-'+String(m).padStart(2,'0'); sel.add(new Option(MON[m-1]+' '+y, v)); if(--m<1){m=12;y--;} }
+}
 function finMonthRange(ym){ const [y,m]=ym.split('-').map(Number), last=new Date(Date.UTC(y,m,0)).getUTCDate(), today=finTodayWIB(); const to=ym+'-'+String(last).padStart(2,'0'); return {from:ym+'-01', to: to>today?today:to}; }
 function finRange(){ const to=finTodayWIB();
   if (finPeriod==='lalu') { const d=new Date(Date.UTC(+to.slice(0,4),+to.slice(5,7)-2,1)); return finMonthRange(d.toISOString().slice(0,7)); }
