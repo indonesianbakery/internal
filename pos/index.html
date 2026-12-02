@@ -296,6 +296,18 @@ body.public-receipt #btn-thermal, body.public-receipt #btn-ble, body.public-rece
 .sp-row{display:grid;grid-template-columns:110px 1fr 1fr 34px;gap:6px;align-items:center;margin-bottom:6px;}
 .sp-row select,.sp-row input{width:100%;padding:9px 8px;border:1.5px solid var(--border);border-radius:9px;font-family:inherit;font-size:14px;}
 .sp-row input.amt{font-family:'DM Mono',monospace;font-weight:800;text-align:right;}
+/* ===== KERANJANG DI SAMPING (layar lebar) ===== */
+body.side-cart #pos-main{margin-right:var(--sc-w);}
+body.side-cart #cart-bar{display:none !important;}
+body.side-cart #az-index{right:calc(var(--sc-w) + 2px);}
+body.side-cart #sheet-cart{display:block !important; position:fixed; top:var(--tb-h,56px); right:0; bottom:0; left:auto; width:var(--sc-w); background:none; z-index:15;}
+body.side-cart #sheet-cart .sheet{height:100%; max-height:none; max-width:none !important; width:100%; border-radius:0; border-left:1.5px solid var(--border); box-shadow:none; display:flex; flex-direction:column; padding:12px 12px calc(12px + env(safe-area-inset-bottom));}
+body.side-cart #sheet-cart .sheet-close{display:none;}
+body.side-cart #sheet-cart #cart-items{flex:1; overflow-y:auto; min-height:60px;}
+body.side-cart #sheet-cart .sheet-btn.ghost{padding:8px; margin:4px 0; font-size:13px;}
+body.side-cart #sheet-cart .sc-more{display:grid; grid-template-columns:1fr 1fr; gap:0 6px;}
+body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
+.qv{cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; min-width:28px; text-align:center;}
 </style>
 </head>
 <body>
@@ -400,10 +412,12 @@ body.public-receipt #btn-thermal, body.public-receipt #btn-ble, body.public-rece
     <div class="sheet-sub" id="cart-sub"></div>
     <div id="cart-items"></div>
     <div class="cart-summary" id="cart-summary"></div>
-    <button class="sheet-btn ghost" onclick="clearCart()" style="color:var(--r);">🗑️ Kosongkan keranjang</button>
-    <button class="sheet-btn ghost" id="btn-hold" onclick="holdCart()">⏸️ Tahan & bikin keranjang baru</button>
+    <div class="sc-more">
+    <button class="sheet-btn ghost" onclick="clearCart()" style="color:var(--r);">🗑️ Kosongkan</button>
+    <button class="sheet-btn ghost" id="btn-hold" onclick="holdCart()">⏸️ Tahan</button>
     <button class="sheet-btn ghost" onclick="openDiscountModal()">🏷️ Diskon Total</button>
-    <button class="sheet-btn ghost" id="btn-make-po" onclick="openPoForm()">📝 Jadikan Pesanan (pre-order)</button>
+    <button class="sheet-btn ghost" id="btn-make-po" onclick="openPoForm()">📝 Jadikan Pesanan</button>
+    </div>
     <button class="sheet-btn primary" id="btn-checkout" onclick="openPayment()">Bayar</button>
   </div>
 </div>
@@ -750,8 +764,17 @@ function cycleFs(){
 const CAT_PALETTE = ['#7B2D3A','#B5562A','#C77D0A','#1B7A43','#2F6F8F','#6B4FA0','#A0527A','#5E6B2E'];
 function catColor(id){ const ids=Object.keys(catNames); const i=Math.max(0,ids.indexOf(String(id))); return CAT_PALETTE[i%CAT_PALETTE.length]; }
 applyFs();
-function show(id){ document.querySelectorAll('#screen-login,#screen-branch,#screen-pos,#screen-pending').forEach(s=>s.classList.add('hidden')); document.getElementById(id).classList.remove('hidden'); }
+function show(id){ document.querySelectorAll('#screen-login,#screen-branch,#screen-pos,#screen-pending').forEach(s=>s.classList.add('hidden')); document.getElementById(id).classList.remove('hidden'); setTimeout(applySideCart,0); }
 function openSheet(id){ document.getElementById(id).classList.add('open'); }
+function applySideCart(){
+  const ps = document.getElementById('screen-pos');
+  const on = window.innerWidth >= 900 && ps && !ps.classList.contains('hidden');
+  document.body.classList.toggle('side-cart', on);
+  document.documentElement.style.setProperty('--sc-w', Math.round(Math.min(420, Math.max(320, window.innerWidth*0.3)))+'px');
+  const tb = document.getElementById('pos-topbar'); if(tb) document.documentElement.style.setProperty('--tb-h', tb.offsetHeight+'px');
+  if(on && typeof renderCartSheet==='function') try{ renderCartSheet(); }catch(e){}
+}
+window.addEventListener('resize', applySideCart); window.addEventListener('load', applySideCart); setTimeout(applySideCart, 500);
 function closeSheet(id){ document.getElementById(id).classList.remove('open'); }
 
 // ===== LOGIN =====
@@ -1318,7 +1341,7 @@ function renderProducts(){
       <div class="stk">Di rak: ${p.stok}</div>
       <div class="pr">${p.pmin==null?'-':(p.pmin===p.pmax?rp(p.pmin):rp(p.pmin)+' – '+rp(p.pmax))}</div>
     </div>` : `
-    <div class="prod-card${p.stok<=0?' oos':''}" data-l="${(p.name[0]||'').toUpperCase()}" style="border-left-color:${catColor(p.category_id)}" onclick="addToCart(${p.id})">
+    <div class="prod-card${p.stok<=0?' oos':''}" data-l="${(p.name[0]||'').toUpperCase()}" data-pid="${p.id}" style="border-left-color:${catColor(p.category_id)}" onclick="addToCart(${p.id})">
       <button class="fav-btn${favIds.includes(p.id)?' on':''}" onclick="event.stopPropagation();toggleFav(${p.id})">${favIds.includes(p.id)?'★':'☆'}</button>
       <div class="cat-lbl">${catNames[p.category_id]||''}</div>
       <div class="nm">${dispName(p)}</div>
@@ -1623,22 +1646,24 @@ function vCommit(){
   closeSheet('sheet-variant');
 }
 function pickVariant(id){ addToCart(id); closeSheet('sheet-variant'); }
-function addToCart(productId){
+function addToCart(productId, n){
+  n = n || 1;
   const p = products.find(x=>x.id===productId);
   if(!p) return;
   if(ENFORCE_STOCK && maxStok(p)<=0){ toast(p.name+' habis'); return; }
   if(priceOf(p)==null){ if(canManageTx()) setGofoodPrice(p.id); else toast('Harga GoFood '+p.name+' belum diisi, minta manager'); return; }
   const inCart = cart.filter(c=>c.product_id===productId).reduce((s,c)=>s+c.qty,0);
-  if(ENFORCE_STOCK && inCart >= maxStok(p)){ toast('Max '+maxStok(p)+' (sisa di rak)'); return; }
-  if(!ENFORCE_STOCK && inCart+1 > maxStok(p)){ overStockWarn(p, inCart+1); }
+  if(ENFORCE_STOCK && inCart+n > maxStok(p)){ toast('Max '+maxStok(p)+' (sisa di rak)'); return; }
+  if(!ENFORCE_STOCK && inCart+n > maxStok(p)){ overStockWarn(p, inCart+n); }
   const existing = cart.find(c=>c.product_id===productId && !c.is_gift);
-  if(existing) existing.qty += 1;
-  else cart.push({ product_id:p.id, name:dispName(p), price:priceOf(p), qty:1, item_discount:0, is_gift:false, gift_reason:null });
+  if(existing) existing.qty += n;
+  else cart.push({ product_id:p.id, name:dispName(p), price:priceOf(p), qty:n, item_discount:0, is_gift:false, gift_reason:null });
   updateCartBar();
-  toast(`${p.name} ditambahkan`);
+  if(!document.body.classList.contains('side-cart')) toast(`${p.name} ditambahkan${n>1?' ×'+n:''}`);
 }
 
 function updateCartBar(){
+  if(document.body.classList.contains('side-cart')) renderCartSheet();
   const bar = document.getElementById('cart-bar');
   const count = cart.reduce((s,c)=>s+c.qty,0);
   if(!count){ bar.classList.add('hidden'); poPickup = null; return; }
@@ -1670,7 +1695,7 @@ function renderCartSheet(){
       </div>
       <div class="qty-ctrl">
         <button onclick="changeQty(${i},-1)">−</button>
-        <span class="qv">${c.qty}</span>
+        <span class="qv" onclick="setQty(${i})" title="Ketik jumlah">${c.qty}</span>
         <button onclick="changeQty(${i},1)">+</button>
       </div>
       <button class="ci-del" onclick="removeItem(${i})">✕</button>
@@ -1696,6 +1721,35 @@ function changeQty(i,delta){
   renderCartSheet(); updateCartBar();
 }
 function removeItem(i){ cart.splice(i,1); renderCartSheet(); updateCartBar(); }
+function setQty(i){
+  const c = cart[i]; if(!c) return;
+  const v = prompt('Jumlah '+c.name+':', c.qty); if(v===null) return;
+  const n = parseInt(String(v).replace(/\D/g,'')); if(!(n>=0)) return;
+  if(n===0){ removeItem(i); return; }
+  const p = products.find(x=>x.id===c.product_id);
+  if(p){
+    const other = cart.filter((x,j)=>j!==i && x.product_id===c.product_id).reduce((s,x)=>s+x.qty,0);
+    if(ENFORCE_STOCK && other+n > maxStok(p)){ toast('Max '+maxStok(p)+' (sisa di rak)'); return; }
+    if(!ENFORCE_STOCK && other+n > maxStok(p)) overStockWarn(p, other+n);
+  }
+  c.qty = n; renderCartSheet(); updateCartBar();
+}
+// tahan lama di kartu produk = ketik jumlah (buat beli banyak)
+let _lpT = null, _lpFired = false;
+document.addEventListener('pointerdown', e=>{
+  const card = e.target.closest && e.target.closest('.prod-card[data-pid]'); if(!card) return;
+  _lpFired = false; clearTimeout(_lpT);
+  _lpT = setTimeout(()=>{ _lpFired = true; bulkAdd(Number(card.dataset.pid)); }, 550);
+});
+['pointerup','pointercancel','pointerleave','scroll'].forEach(ev=>document.addEventListener(ev, ()=>clearTimeout(_lpT), true));
+document.addEventListener('click', e=>{ if(_lpFired && e.target.closest && e.target.closest('.prod-card')){ e.stopPropagation(); e.preventDefault(); _lpFired = false; } }, true);
+document.addEventListener('contextmenu', e=>{ if(e.target.closest && e.target.closest('.prod-card[data-pid]')) e.preventDefault(); });
+function bulkAdd(id){
+  const p = products.find(x=>x.id===id); if(!p) return;
+  const v = prompt('Tambah berapa '+dispName(p)+'?', ''); if(v===null) return;
+  const n = parseInt(String(v).replace(/\D/g,'')); if(!(n>0)) return;
+  addToCart(id, n);
+}
 
 // item options (discount / gift)
 function openItemOpt(i){
@@ -2226,7 +2280,7 @@ async function openPublicReceipt(tok){
   // QR lama (link ke POS) dialihkan ke halaman struk terpisah
   location.replace(PUBLIC_RECEIPT_URL + encodeURIComponent(tok)); return;
   document.body.classList.add('public-receipt');
-  document.querySelectorAll('#screen-login,#screen-branch,#screen-pos,#screen-pending').forEach(x=>x.classList.add('hidden'));
+  document.querySelectorAll('#screen-login,#screen-branch,#screen-pos,#screen-pending').forEach(x=>x.classList.add('hidden')); setTimeout(applySideCart,50);
   const { data, error } = await sb.rpc('get_public_receipt', { p_token: tok });
   if(error || !data){ document.body.innerHTML = '<div style="padding:60px 24px;text-align:center;font-family:DM Sans,sans-serif;color:#6B4A52;">🍞<br><br>Struk tidak ditemukan.<br>Coba scan ulang QR di struk ya.</div>'; return; }
   currentUser = { nama: data.cashier_name, role: 'public' };
