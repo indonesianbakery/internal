@@ -700,7 +700,11 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
       <div style="flex:1;"><label class="form-lbl">Diskon %</label><input class="form-inp mono" id="gf-pct" inputmode="decimal" style="text-align:right;"></div>
       <div style="flex:1.4;"><label class="form-lbl">Maks (Rp)</label><input class="form-inp mono" id="gf-max" inputmode="numeric" oninput="fmtMoneyInp(this)" placeholder="tanpa batas" style="text-align:right;"></div>
     </div>
-    <div class="form-row"><label class="form-lbl">Komisi GoFood (%)</label><input class="form-inp mono" id="gf-kom" inputmode="decimal" style="text-align:right;"></div>
+    <div class="form-row" style="display:flex;gap:8px;">
+      <div style="flex:1;"><label class="form-lbl">Komisi GoFood (%)</label><input class="form-inp mono" id="gf-kom" inputmode="decimal" style="text-align:right;"></div>
+      <div style="flex:1;"><label class="form-lbl">+ Biaya tetap / order (Rp)</label><input class="form-inp mono" id="gf-kfix" inputmode="numeric" oninput="fmtMoneyInp(this)" style="text-align:right;"></div>
+    </div>
+    <div style="font-size:12px;color:var(--text2);margin-bottom:8px;">Komisi dihitung dari harga setelah promo.</div>
     <div id="gf-note" style="font-size:12px;color:var(--r);"></div>
     <button class="sheet-btn primary" id="btn-gf-save" onclick="saveGfSettings()">Simpan</button>
   </div>
@@ -1734,7 +1738,8 @@ function gfCalc(){
   let promo = 0;
   if(gfCfg.promo_on && base >= Number(gfCfg.promo_min||0)){ promo = Math.round(base*Number(gfCfg.promo_pct||0)/100); if(gfCfg.promo_max!=null && Number(gfCfg.promo_max)>0) promo = Math.min(promo, Number(gfCfg.promo_max)); }
   const cust = base - promo;
-  const komisi = Math.round(cust*Number(gfCfg.commission_pct||0)/100);
+  const kp = Number(gfCfg.commission_pct||0), kf = Number(gfCfg.commission_fixed||0);
+  const komisi = cust>0 && (kp>0||kf>0) ? Math.round(cust*kp/100) + kf : 0;
   return { promo, komisi, cust };
 }
 function gfPromoText(){ if(!gfCfg) return '-'; return gfCfg.promo_on ? `min ${rp(gfCfg.promo_min)} · ${Number(gfCfg.promo_pct)}%${gfCfg.promo_max?' maks '+rp(gfCfg.promo_max):''}` : 'OFF'; }
@@ -1745,14 +1750,15 @@ function openGfSettings(){
   document.getElementById('gf-pct').value = Number(gfCfg.promo_pct||0);
   document.getElementById('gf-max').value = gfCfg.promo_max!=null ? Number(gfCfg.promo_max).toLocaleString('id-ID') : '';
   document.getElementById('gf-kom').value = Number(gfCfg.commission_pct||0);
-  const can = canManageTx(); ['gf-on','gf-min','gf-pct','gf-max','gf-kom','btn-gf-save'].forEach(id=>document.getElementById(id).disabled = !can);
+  document.getElementById('gf-kfix').value = Number(gfCfg.commission_fixed||0).toLocaleString('id-ID');
+  const can = canManageTx(); ['gf-on','gf-min','gf-pct','gf-max','gf-kom','gf-kfix','btn-gf-save'].forEach(id=>document.getElementById(id).disabled = !can);
   document.getElementById('gf-note').textContent = can ? '' : 'Cuma manager/owner yang bisa ubah.';
   openSheet('sheet-gf');
 }
 async function saveGfSettings(){
   const row = { promo_on: document.getElementById('gf-on').checked, promo_min: parseMoney(document.getElementById('gf-min').value||'0')||0,
     promo_pct: parseFloat(document.getElementById('gf-pct').value)||0, promo_max: parseMoney(document.getElementById('gf-max').value||'')||null,
-    commission_pct: parseFloat(document.getElementById('gf-kom').value)||0, updated_by: currentUser.nama, updated_at: new Date().toISOString() };
+    commission_pct: parseFloat(document.getElementById('gf-kom').value)||0, commission_fixed: parseMoney(document.getElementById('gf-kfix').value||'0')||0, updated_by: currentUser.nama, updated_at: new Date().toISOString() };
   const { error } = await sb.from('gofood_settings').update(row).eq('branch_id', currentBranch);
   if(error){ toast('Gagal simpan: '+error.message); return; }
   Object.assign(gfCfg, row); closeSheet('sheet-gf'); renderCartSheet(); updateCartBar(); toast('✅ Setting GoFood disimpan');
@@ -1787,9 +1793,9 @@ function renderCartSheet(){
     <div class="cs-row"><span>Subtotal (${cart.reduce((t,c)=>t+c.qty,0)} item)</span><span class="mono">${rp(sub)}</span></div>
     ${discountTotal>0?`<div class="cs-row"><span>Diskon Total</span><span class="mono">-${rp(discountTotal)}</span></div>`:''}
     ${channel==='gofood'&&gfCfg?(()=>{ const g=gfCalc(); return `<div class="cs-row" style="cursor:pointer" onclick="openGfSettings()"><span>🟢 Promo GoFood <u style="font-size:11px">${gfPromoText()}</u></span><span class="mono">${g.promo?'-'+rp(g.promo):'-'}</span></div>
-      <div class="cs-row" style="font-size:12px;color:var(--text2)"><span>Dibayar pelanggan</span><span class="mono">${rp(g.cust)}</span></div>
-      <div class="cs-row" style="cursor:pointer" onclick="openGfSettings()"><span>Komisi GoFood ${Number(gfCfg.commission_pct)}%</span><span class="mono">-${rp(g.komisi)}</span></div>`; })():''}
-    <div class="cs-row total"><span>${channel==='gofood'&&gfCfg?'Masuk (bersih)':'Total'}</span><span class="mono">${rp(grand)}</span></div>`;
+      ${g.komisi>0?`<div class="cs-row" style="font-size:12px;color:var(--text2)"><span>Dibayar pelanggan</span><span class="mono">${rp(g.cust)}</span></div>`:''}
+      ${g.komisi>0?`<div class="cs-row" style="cursor:pointer" onclick="openGfSettings()"><span>Komisi GoFood ${Number(gfCfg.commission_pct)}%${Number(gfCfg.commission_fixed)>0?' + '+rp(gfCfg.commission_fixed):''}</span><span class="mono">-${rp(g.komisi)}</span></div>`:''}`; })():''}
+    <div class="cs-row total"><span>${channel==='gofood'&&gfCfg&&gfCalc().komisi>0?'Masuk (bersih)':'Total'}</span><span class="mono">${rp(grand)}</span></div>`;
   document.getElementById('btn-checkout').disabled = !cart.length;
 }
 
