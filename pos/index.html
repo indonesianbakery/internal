@@ -2100,10 +2100,24 @@ async function renderPreorders(){
       <div style="font-size:13px;margin-top:4px;">Total <b>${rp(r.total)}</b>${r.dp>0?' · DP '+rp(r.dp)+' ('+r.dp_method+') · Sisa <b>'+rp(r.total-r.dp)+'</b>':''}</div>
       ${r.status==='pesan'?`<div style="display:flex;gap:6px;margin-top:8px;">
         <button class="sheet-btn primary" style="margin:0;flex:2;padding:9px;" onclick="pickupPreorder(${r.id})">Ambil & Bayar</button>
+        <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="copyPoEvent(${r.id})">📋 Event</button>
         ${r.phone?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="waPreorder(${r.id})">💬 WA</button>`:''}
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;color:var(--r);" onclick="cancelPreorder(${r.id})">Batal</button></div>`:''}
     </div>`;
   }).join('');
+}
+async function copyPoEvent(id){
+  const r = poRows.find(x=>x.id===id); if(!r) return;
+  const when = new Date(r.pickup_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+  const txt = `Pesanan #${r.id} · ${r.customer_name}\n\n`
+    + `📅 Ambil: ${when}\n📍 ${BRANCHES[currentBranch]||currentBranch}\n`
+    + (r.phone ? `📞 ${r.phone}\n` : '')
+    + `\n🛒 Pesanan:\n${(r.items||[]).map(i=>'- '+i.qty+'x '+i.name).join('\n')}\n`
+    + (r.note ? `\n📝 Catatan: ${r.note}\n` : '')
+    + `\n💰 Total ${rp(r.total)}` + (r.dp>0 ? ` · DP ${rp(r.dp)} (${r.dp_method}) · Sisa ${rp(r.total-r.dp)}` : ' · belum DP')
+    + `\n✍️ Dicatat: ${r.created_by||'-'}`;
+  try{ await navigator.clipboard.writeText(txt); toast('📋 Tersalin! Paste di Event WA (baris pertama = judul)'); }
+  catch(e){ prompt('Salin teks ini:', txt); }
 }
 function waPreorder(id){
   const r = poRows.find(x=>x.id===id); if(!r || !r.phone) return;
