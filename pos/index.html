@@ -673,7 +673,9 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
       <div style="flex:1;"><label class="form-lbl">DP via</label><select class="form-inp" id="po-dp-m"><option value="cash">💵 Cash</option><option value="qris">📱 QRIS</option><option value="transfer">🏦 Transfer</option><option value="debit">💳 Debit</option></select></div>
     </div>
     <div class="change-box"><div class="lbl">Sisa bayar pas ambil</div><div class="val" id="po-rest">Rp0</div></div>
+    <button class="sheet-btn ghost hidden" id="btn-po-items" onclick="closeSheet('sheet-po-form');openCart()">🛒 Ubah isi pesanan</button>
     <button class="sheet-btn primary" id="btn-po-save" onclick="savePreorder()">Simpan Pesanan</button>
+    <button class="sheet-btn ghost hidden" id="btn-po-cancel-edit" onclick="cancelPoEdit()">Batal edit</button>
   </div>
 </div>
 <div class="sheet-overlay" id="sheet-po">
@@ -1719,7 +1721,7 @@ function updateCartBar(){
   if(document.body.classList.contains('side-cart')) renderCartSheet();
   const bar = document.getElementById('cart-bar');
   const count = cart.reduce((s,c)=>s+c.qty,0);
-  if(!count){ bar.classList.add('hidden'); poPickup = null; return; }
+  if(!count){ bar.classList.add('hidden'); poPickup = null; if(typeof poEdit!=='undefined' && poEdit){ poEdit = null; if(document.body.classList.contains('side-cart')) renderCartSheet(); } return; }
   bar.classList.remove('hidden');
   document.getElementById('cb-count').textContent = count;
   document.getElementById('cb-total').textContent = rp(calcGrandTotal());
@@ -1797,6 +1799,8 @@ function renderCartSheet(){
       ${g.komisi>0?`<div class="cs-row" style="cursor:pointer" onclick="openGfSettings()"><span>Komisi GoFood ${Number(gfCfg.commission_pct)}%${Number(gfCfg.commission_fixed)>0?' + '+rp(gfCfg.commission_fixed):''}</span><span class="mono">-${rp(g.komisi)}</span></div>`:''}`; })():''}
     <div class="cs-row total"><span>${channel==='gofood'&&gfCfg&&gfCalc().komisi>0?'Masuk (bersih)':'Total'}</span><span class="mono">${rp(grand)}</span></div>`;
   document.getElementById('btn-checkout').disabled = !cart.length;
+  const mp = document.getElementById('btn-make-po'); if(mp) mp.textContent = (typeof poEdit!=='undefined' && poEdit) ? '💾 Lanjut simpan pesanan #'+poEdit.id : '📝 Jadikan Pesanan';
+  const co = document.getElementById('btn-checkout'); if(co) co.classList.toggle('hidden', typeof poEdit!=='undefined' && !!poEdit);
 }
 
 function changeQty(i,delta){
@@ -2052,9 +2056,25 @@ async function loadPoBadge(notify){
 function openPoForm(){
   if(!cart.length){ toast('Keranjang kosong'); return; }
   if(txMode){ toast('Selesaikan mode edit/manual dulu'); return; }
-  ['po-name','po-phone','po-note','po-dp'].forEach(id=>document.getElementById(id).value='');
-  const tm = new Date(Date.now()+86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
-  document.getElementById('po-date').value = tm; document.getElementById('po-date').min = todayJkt();
+  const e = poEdit;
+  document.querySelector('#sheet-po-form .sheet-title').textContent = e ? '✏️ Edit Pesanan #'+e.id : '📝 Pesanan Baru';
+  document.getElementById('btn-po-save').textContent = e ? 'Simpan Perubahan' : 'Simpan Pesanan';
+  ['btn-po-items','btn-po-cancel-edit'].forEach(id=>document.getElementById(id).classList.toggle('hidden', !e));
+  if(e && !e._filled){
+    document.getElementById('po-name').value = e.customer_name||'';
+    document.getElementById('po-phone').value = e.phone||'';
+    document.getElementById('po-note').value = e.note||'';
+    document.getElementById('po-dp').value = Number(e.dp)>0 ? Number(e.dp).toLocaleString('id-ID') : '';
+    if(e.dp_method) document.getElementById('po-dp-m').value = e.dp_method;
+    document.getElementById('po-date').value = poDay(e.pickup_at);
+    document.getElementById('po-time').value = new Date(e.pickup_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'});
+    document.getElementById('po-date').min = '';
+    e._filled = true;
+  } else if(!e){
+    ['po-name','po-phone','po-note','po-dp'].forEach(id=>document.getElementById(id).value='');
+    const tm = new Date(Date.now()+86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
+    document.getElementById('po-date').value = tm; document.getElementById('po-date').min = todayJkt();
+  }
   document.getElementById('po-form-sub').textContent = cart.reduce((t,c)=>t+c.qty,0)+' item · Total '+rp(calcGrandTotal());
   poCalc(); closeSheet('sheet-cart'); openSheet('sheet-po-form');
 }
@@ -2064,18 +2084,29 @@ async function savePreorder(){
   if(!name || !d){ toast('Nama & tanggal ambil wajib diisi'); return; }
   const total = calcGrandTotal(), dp = parseMoney(document.getElementById('po-dp').value||'0')||0;
   if(dp>total){ toast('DP gak boleh lebih dari total'); return; }
-  if(dp>0 && !currentShift){ toast('Buka shift dulu buat terima DP'); return; }
+  const e = poEdit;
+  const dpChanged = !e || Number(e.dp||0)!==dp;
+  if(dp>0 && dpChanged && !currentShift){ toast('Buka shift dulu buat terima DP'); return; }
   const btn = document.getElementById('btn-po-save'); btn.disabled = true;
   const row = { branch_id: currentBranch, customer_name: name, phone: document.getElementById('po-phone').value.trim()||null,
     pickup_at: new Date(d+'T'+tm+':00+07:00').toISOString(), note: document.getElementById('po-note').value.trim()||null,
     items: cart.map(c=>({ product_id:c.product_id, name:c.name, qty:c.qty, price:c.price, item_discount:c.item_discount||0, is_gift:!!c.is_gift, gift_reason:c.gift_reason||null })),
     discount_total: discountTotal||0, total, dp, dp_method: dp>0 ? document.getElementById('po-dp-m').value : null,
-    dp_shift_id: dp>0 ? currentShift.id : null, created_by: currentUser.nama };
-  const { data, error } = await sb.from('pos_preorders').insert(row).select('id').single();
+    dp_shift_id: dp>0 ? (e && !dpChanged ? e.dp_shift_id : (currentShift ? currentShift.id : null)) : null, created_by: currentUser.nama };
+  let data, error;
+  if(e){
+    delete row.created_by; delete row.branch_id;
+    ({ error } = await sb.from('pos_preorders').update(row).eq('id', e.id).eq('status','pesan'));
+    data = { id: e.id };
+    // DP pindah/berubah -> hitung ulang shift lama yang udah tutup
+    if(!error && e.dp_shift_id && e.dp_shift_id!==row.dp_shift_id) await sb.rpc('recalc_closed_shift', { p_shift_id: e.dp_shift_id });
+  } else {
+    ({ data, error } = await sb.from('pos_preorders').insert(row).select('id').single());
+  }
   btn.disabled = false;
   if(error){ toast('Gagal simpan pesanan: '+error.message); return; }
-  cart = []; discountTotal = 0; updateCartBar();
-  closeSheet('sheet-po-form'); toast('✅ Pesanan #'+data.id+' tersimpan'+(dp>0?' · DP '+rp(dp)+' masuk shift ini':''));
+  cart = []; discountTotal = 0; poEdit = null; updateCartBar();
+  closeSheet('sheet-po-form'); toast('✅ Pesanan #'+data.id+(e?' diperbarui':' tersimpan')+(dp>0&&dpChanged?' · DP '+rp(dp)+' masuk shift ini':''));
   loadPoBadge();
 }
 async function openPreorders(){ openSheet('sheet-po'); document.getElementById('po-list').innerHTML = '<div class="prod-empty">Memuat...</div>'; await renderPreorders(); }
@@ -2100,12 +2131,24 @@ async function renderPreorders(){
       <div style="font-size:13px;margin-top:4px;">Total <b>${rp(r.total)}</b>${r.dp>0?' · DP '+rp(r.dp)+' ('+r.dp_method+') · Sisa <b>'+rp(r.total-r.dp)+'</b>':''}</div>
       ${r.status==='pesan'?`<div style="display:flex;gap:6px;margin-top:8px;">
         <button class="sheet-btn primary" style="margin:0;flex:2;padding:9px;" onclick="pickupPreorder(${r.id})">Ambil & Bayar</button>
+        <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="editPreorder(${r.id})">✏️ Edit</button>
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="copyPoEvent(${r.id})">📋 Event</button>
         ${r.phone?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="waPreorder(${r.id})">💬 WA</button>`:''}
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;color:var(--r);" onclick="cancelPreorder(${r.id})">Batal</button></div>`:''}
     </div>`;
   }).join('');
 }
+let poEdit = null;
+function editPreorder(id){
+  const r = poRows.find(x=>x.id===id); if(!r) return;
+  if(txMode){ toast('Selesaikan mode edit/manual dulu'); return; }
+  if(cart.length && !poEdit && !confirm('Keranjang sekarang akan diganti isi pesanan #'+id+'. Lanjut?')) return;
+  poEdit = Object.assign({}, r);
+  cart = (r.items||[]).map(i=>({ product_id:i.product_id, name:i.name, qty:i.qty, price:Number(i.price), item_discount:Number(i.item_discount)||0, is_gift:!!i.is_gift, gift_reason:i.gift_reason||null }));
+  discountTotal = Number(r.discount_total)||0;
+  updateCartBar(); closeSheet('sheet-po'); openPoForm();
+}
+function cancelPoEdit(){ poEdit = null; cart = []; discountTotal = 0; updateCartBar(); closeSheet('sheet-po-form'); toast('Edit pesanan dibatalkan'); }
 async function copyPoEvent(id){
   const r = poRows.find(x=>x.id===id); if(!r) return;
   const when = new Date(r.pickup_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
