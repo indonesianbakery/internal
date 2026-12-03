@@ -308,7 +308,11 @@ body.pos-on #pos-main{flex:1; min-height:0 !important; display:flex; flex-direct
 body.pos-on #prod-search-wrap{position:relative !important; top:auto !important; flex-shrink:0;}
 body.pos-on #pos-content{flex:1; min-height:0; overflow:hidden;}
 body.pos-on #cat-tabs{position:relative !important; top:auto !important; max-height:none !important; height:100%; align-self:stretch; overflow-y:auto; -webkit-overflow-scrolling:touch;}
-body.pos-on #prod-grid{height:100%; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;}
+#prod-scroll{flex:1; min-width:0; display:flex; flex-direction:column;}
+#prod-scroll > #prod-grid{flex:none;}
+body.pos-on #prod-scroll{height:100%; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;}
+.prod-card > *{flex-shrink:0;}
+#prod-grid{grid-auto-rows:max-content;}
 body.pos-on.side-cart #prod-grid{padding-bottom:20px;}
 body.pos-on #cart-bar{padding-bottom:max(12px, env(safe-area-inset-bottom));}
 /* ===== KERANJANG DI SAMPING (layar lebar) ===== */
@@ -409,7 +413,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
     </div>
     <div id="pos-content">
       <div id="cat-tabs"></div>
-      <div id="prod-grid"></div>
+      <div id="prod-scroll"><div id="prod-grid"></div></div>
       <div id="az-index" class="hidden"></div>
     </div>
   </div>
@@ -1410,8 +1414,8 @@ function renderAZ(on, list){
 function azJump(l){
   const card = document.querySelector('#prod-grid .prod-card[data-l="'+l+'"]');
   if(!card) return;
-  const g = document.getElementById('prod-grid');
-  if(document.body.classList.contains('pos-on')) g.scrollTo({ top: card.offsetTop - g.offsetTop - 6 });
+  const g = document.getElementById('prod-scroll');
+  if(document.body.classList.contains('pos-on')) g.scrollTo({ top: card.getBoundingClientRect().top - g.getBoundingClientRect().top + g.scrollTop - 6 });
   else window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - stickyH() - 8 });
 }
 (function(){
