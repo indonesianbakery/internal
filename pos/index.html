@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>Indonesian Bakery - POS</title>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="IB POS">
@@ -298,6 +298,19 @@ body.public-receipt #btn-thermal, body.public-receipt #btn-ble, body.public-rece
 .sp-row{display:grid;grid-template-columns:110px 1fr 1fr 34px;gap:6px;align-items:center;margin-bottom:6px;}
 .sp-row select,.sp-row input{width:100%;padding:9px 8px;border:1.5px solid var(--border);border-radius:9px;font-family:inherit;font-size:14px;}
 .sp-row input.amt{font-family:'DM Mono',monospace;font-weight:800;text-align:right;}
+/* ===== LAYAR PAS (tanpa scroll halaman): tiap kolom scroll sendiri ===== */
+html,body{height:100%;}
+body.pos-on{overflow:hidden; overscroll-behavior:none;}
+body.pos-on #screen-pos{height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden;}
+body.pos-on #pos-topbar{position:relative; top:auto; flex-shrink:0; padding-top:max(calc(10px*var(--fs)), env(safe-area-inset-top));}
+body.pos-on #tx-mode-banner{position:relative !important; top:auto !important; flex-shrink:0;}
+body.pos-on #pos-main{flex:1; min-height:0 !important; display:flex; flex-direction:column; overflow:hidden;}
+body.pos-on #prod-search-wrap{position:relative !important; top:auto !important; flex-shrink:0;}
+body.pos-on #pos-content{flex:1; min-height:0; overflow:hidden;}
+body.pos-on #cat-tabs{position:relative !important; top:auto !important; max-height:none !important; height:100%; align-self:stretch; overflow-y:auto; -webkit-overflow-scrolling:touch;}
+body.pos-on #prod-grid{height:100%; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;}
+body.pos-on.side-cart #prod-grid{padding-bottom:20px;}
+body.pos-on #cart-bar{padding-bottom:max(12px, env(safe-area-inset-bottom));}
 /* ===== KERANJANG DI SAMPING (layar lebar) ===== */
 body.side-cart #pos-main{margin-right:var(--sc-w);}
 body.side-cart #cart-bar{display:none !important;}
@@ -793,7 +806,9 @@ function show(id){ document.querySelectorAll('#screen-login,#screen-branch,#scre
 function openSheet(id){ document.getElementById(id).classList.add('open'); }
 function applySideCart(){
   const ps = document.getElementById('screen-pos');
-  const on = window.innerWidth >= 900 && ps && !ps.classList.contains('hidden');
+  const vis = ps && !ps.classList.contains('hidden');
+  document.body.classList.toggle('pos-on', !!vis);
+  const on = window.innerWidth >= 900 && vis;
   document.body.classList.toggle('side-cart', on);
   document.documentElement.style.setProperty('--sc-w', Math.round(Math.min(420, Math.max(320, window.innerWidth*0.3)))+'px');
   const tb = document.getElementById('pos-topbar'); if(tb) document.documentElement.style.setProperty('--tb-h', tb.offsetHeight+'px');
@@ -1394,7 +1409,10 @@ function renderAZ(on, list){
 }
 function azJump(l){
   const card = document.querySelector('#prod-grid .prod-card[data-l="'+l+'"]');
-  if(card) window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - stickyH() - 8 });
+  if(!card) return;
+  const g = document.getElementById('prod-grid');
+  if(document.body.classList.contains('pos-on')) g.scrollTo({ top: card.offsetTop - g.offsetTop - 6 });
+  else window.scrollTo({ top: card.getBoundingClientRect().top + window.scrollY - stickyH() - 8 });
 }
 (function(){
   const pick = (x,y)=>{ const t=document.elementFromPoint(x,y); if(t&&t.classList.contains('az-l')&&!t.classList.contains('off')) azJump(t.dataset.l); };
