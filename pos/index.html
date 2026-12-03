@@ -308,11 +308,11 @@ body.pos-on #pos-main{flex:1; min-height:0 !important; display:flex; flex-direct
 body.pos-on #prod-search-wrap{position:relative !important; top:auto !important; flex-shrink:0;}
 body.pos-on #pos-content{flex:1; min-height:0; overflow:hidden;}
 body.pos-on #cat-tabs{position:relative !important; top:auto !important; max-height:none !important; height:100%; align-self:stretch; overflow-y:auto; -webkit-overflow-scrolling:touch;}
-#prod-scroll{flex:1; min-width:0; display:flex; flex-direction:column;}
-#prod-scroll > #prod-grid{flex:none;}
-body.pos-on #prod-scroll{height:100%; overflow-y:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;}
+#prod-scroll{flex:1 1 0%; min-width:0; display:block;}
+body.pos-on #prod-scroll{height:100%; overflow-y:scroll; -webkit-overflow-scrolling:touch;}
+body.pos-on #prod-grid{height:auto !important; min-height:0; overflow:visible;}
 .prod-card > *{flex-shrink:0;}
-#prod-grid{grid-auto-rows:max-content;}
+.prod-card .nm{display:block !important; -webkit-line-clamp:unset !important; max-height:calc(13px*var(--fs)*1.25*3); overflow:hidden;}
 body.pos-on.side-cart #prod-grid{padding-bottom:20px;}
 body.pos-on #cart-bar{padding-bottom:max(12px, env(safe-area-inset-bottom));}
 /* ===== KERANJANG DI SAMPING (layar lebar) ===== */
