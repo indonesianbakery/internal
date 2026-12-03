@@ -456,7 +456,7 @@ body.font-xl{zoom:1.25;}
 .pbk-top b{display:block;font-size:15px;font-weight:700;letter-spacing:.2px;}
 .pbk-top small{display:block;font-size:11.5px;color:rgba(255,255,255,.75);margin-top:2px;}
 .pbk-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;position:relative;z-index:1;}
-.pbk-btn{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;border-radius:11px;font-size:13px;font-weight:700;text-decoration:none;font-family:inherit;}
+.pbk-btn{border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px 8px;border-radius:11px;font-size:13px;font-weight:700;text-decoration:none;font-family:inherit;}
 .pbk-btn.pri{background:#fff;color:var(--g);}
 .pbk-btn.sec{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.28);}
 .pbk-btn:active{transform:scale(.97);}
@@ -478,6 +478,29 @@ body.font-xl{zoom:1.25;}
 .pbk-top3{display:flex;flex-direction:column;gap:4px;font-size:12px;}
 .pbk-top3 div{display:flex;justify-content:space-between;gap:8px;}
 .pbk-top3 b{font-family:'DM Mono',monospace;font-weight:600;}
+.pbk-f h3{font-size:17px;font-weight:700;color:var(--text);margin-bottom:2px;}
+.pbk-f .sub{font-size:12px;color:var(--text3);margin-bottom:14px;}
+.pbk-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--bg);padding:4px;border-radius:12px;margin-bottom:12px;}
+.pbk-seg button{border:none;padding:10px;border-radius:9px;font-family:inherit;font-size:14px;font-weight:700;background:transparent;color:var(--text3);cursor:pointer;}
+.pbk-seg button.on.k{background:#fff;color:var(--r);box-shadow:0 1px 4px rgba(0,0,0,.08);}
+.pbk-seg button.on.m{background:#fff;color:#1D6F42;box-shadow:0 1px 4px rgba(0,0,0,.08);}
+.pbk-amt{display:flex;align-items:center;border:1.5px solid var(--border);border-radius:var(--rad-sm);padding:0 14px;background:#fff;}
+.pbk-amt span{font-size:15px;font-weight:700;color:var(--text3);}
+.pbk-amt input{flex:1;border:none;outline:none;padding:12px 8px;font-size:22px;font-weight:700;font-family:'DM Mono',monospace;color:var(--text);background:transparent;min-width:0;}
+.pbk-row{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.pbk-fld{margin-top:10px;}
+.pbk-chips{display:flex;flex-wrap:wrap;gap:6px;}
+.pbk-chips button{padding:7px 12px;border-radius:20px;border:1.5px solid var(--border);background:#fff;font-family:inherit;font-size:12.5px;color:var(--text2);cursor:pointer;}
+.pbk-chips button.on{background:var(--g);border-color:var(--g);color:#fff;}
+.pbk-act{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:16px;}
+.pbk-act button{padding:12px;border-radius:11px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;}
+.pbk-act .b1{background:var(--bg);border:1.5px solid var(--border);color:var(--text2);}
+.pbk-act .b2{background:var(--g);border:none;color:#fff;box-shadow:0 2px 6px rgba(123,45,58,.25);}
+.pbk-act button:disabled{opacity:.55;}
+.pbk-st{font-size:12.5px;margin-top:10px;min-height:16px;text-align:center;}
+.pbk-st.ok{color:#1D6F42;font-weight:600;} .pbk-st.err{color:var(--r);}
+.pbk-pdf{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:12px;padding:9px;border-radius:10px;border:1px dashed rgba(255,255,255,.45);background:transparent;color:#fff;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;}
+.pbk-pdf:disabled{opacity:.6;}
 .pbk-msg{font-size:11.5px;color:rgba(255,255,255,.8);line-height:1.5;}
 .fin-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
 .fin-card{background:var(--surface);border:1.5px solid var(--border);border-radius:12px;padding:10px 8px;text-align:center;cursor:pointer;}
@@ -997,6 +1020,11 @@ body{ max-width:none; }
   <div class="modal-sheet pp-sheet"><div id="rak-body"></div></div>
 </div>
 
+<!-- MODAL BUKU KAS -->
+<div class="modal-overlay" id="pbk-modal" onclick="if(event.target===this)closePbkForm()">
+  <div class="modal-sheet pp-sheet"><div class="pbk-f" id="pbk-form"></div></div>
+</div>
+
 <!-- MODAL CATAT PENGELUARAN -->
 <div class="modal-overlay" id="exp-modal" onclick="if(event.target===this)closeExpModal()">
   <div class="modal-sheet pp-sheet"><div id="exp-body"></div></div>
@@ -1449,8 +1477,8 @@ body{ max-width:none; }
       </div>
       <div class="pbk-stats" id="pbk-stats"></div>
       <div class="pbk-btns">
-        <a class="pbk-btn pri" href="https://docs.google.com/spreadsheets/d/1l5e-1TGH01iJHdtMTjoY0BJySP3qAoHQQ7GvrEKRpKQ/edit#gid=571230478" target="_blank" rel="noopener">📊 Lihat Grafik</a>
-        <a class="pbk-btn sec" href="https://docs.google.com/spreadsheets/d/1l5e-1TGH01iJHdtMTjoY0BJySP3qAoHQQ7GvrEKRpKQ/edit#gid=1359439489" target="_blank" rel="noopener">✏️ Catat Transaksi</a>
+        <button class="pbk-btn pri" onclick="openPbkForm()">＋ Catat Transaksi</button>
+        <a class="pbk-btn sec" href="https://docs.google.com/spreadsheets/d/1l5e-1TGH01iJHdtMTjoY0BJySP3qAoHQQ7GvrEKRpKQ/edit#gid=571230478" target="_blank" rel="noopener">📊 Lihat Grafik</a>
       </div>
     </div>
     <div class="period-row" id="fin-period-row">
@@ -3709,7 +3737,54 @@ async function saveDriveUrl(){
   driveScriptUrl = v; el.textContent = '✓ Tersimpan'; el.className = 'add-status ok'; setTimeout(()=>{ el.textContent = ''; }, 1800);
 }
 // ===== BUKU KAS (angka dari Google Sheet pembukuan, khusus Super Admin) =====
-let _pbk = null, _pbkIdx = -1;
+let _pbk = null, _pbkIdx = -1, _pbkOpsi = null, _pbkF = null;
+function pbkOpsi(k){ const d={arah:['Keluar','Masuk'],jenis:['Bahan Baku','Operasional','Omzet','Gaji','Bonus','Barang Titipan','Barang Dagangan','Pinjaman'],metode:['Cash','QRIS','TF','Gojek']}; const v=_pbkOpsi&&_pbkOpsi[k]; return (v&&v.length)?v:d[k]; }
+function pbkEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+async function openPbkForm(){
+  const p=await getPrivateSettings();
+  if(!(p&&p.bukukas_url&&p.bukukas_secret)){ window.open('https://docs.google.com/spreadsheets/d/1l5e-1TGH01iJHdtMTjoY0BJySP3qAoHQQ7GvrEKRpKQ/edit#gid=1359439489','_blank'); return; }
+  if(!_pbkF) _pbkF={arah:'Keluar',tanggal:finTodayWIB(),jenis:'Bahan Baku',item:'',metode:'Cash',jumlah:'',catatan:''};
+  else { _pbkF.item=''; _pbkF.jumlah=''; _pbkF.catatan=''; if(_pbkF.arah==='Masuk') _pbkF.item='Penjualan'; }
+  renderPbkForm(''); document.getElementById('pbk-modal').classList.add('open');
+}
+function closePbkForm(){ document.getElementById('pbk-modal').classList.remove('open'); }
+function pbkSet(k,v){ pbkGrab(); _pbkF[k]=v;
+  if(k==='arah'){ if(v==='Masuk'){ _pbkF.jenis='Omzet'; if(!_pbkF.item) _pbkF.item='Penjualan'; } else { if(_pbkF.jenis==='Omzet') _pbkF.jenis='Bahan Baku'; if(_pbkF.item==='Penjualan') _pbkF.item=''; } }
+  renderPbkForm(''); }
+function pbkGrab(){ const g=id=>{ const el=document.getElementById(id); return el?el.value:undefined; };
+  ['tanggal','jenis','item','catatan'].forEach(k=>{ const v=g('pbk-'+k); if(v!==undefined) _pbkF[k]=v; });
+  const a=g('pbk-jumlah'); if(a!==undefined) _pbkF.jumlah=String(a).replace(/\D/g,''); }
+function pbkFmtAmt(el){ const d=el.value.replace(/\D/g,''); el.value=d?(+d).toLocaleString('id-ID'):''; }
+function renderPbkForm(st,cls){
+  const f=_pbkF, chips=(k,list)=>'<div class="pbk-chips">'+list.map(o=>'<button type="button" class="'+(f[k]===o?'on':'')+'" onclick="pbkSet(\''+k+'\',\''+pbkEsc(o)+'\')">'+pbkEsc(o)+'</button>').join('')+'</div>';
+  const jenisList=pbkOpsi('jenis').filter(j=>f.arah==='Masuk'?true:j!=='Omzet');
+  document.getElementById('pbk-form').innerHTML='<h3>Catat Transaksi</h3><div class="sub">Langsung masuk ke Google Sheet pembukuan</div>'
+    +'<div class="pbk-seg"><button class="k '+(f.arah==='Keluar'?'on':'')+'" onclick="pbkSet(\'arah\',\'Keluar\')">↑ Keluar</button><button class="m '+(f.arah==='Masuk'?'on':'')+'" onclick="pbkSet(\'arah\',\'Masuk\')">↓ Masuk</button></div>'
+    +'<label class="form-label">Jumlah</label><div class="pbk-amt"><span>Rp</span><input id="pbk-jumlah" inputmode="numeric" placeholder="0" value="'+(f.jumlah?(+f.jumlah).toLocaleString('id-ID'):'')+'" oninput="pbkFmtAmt(this)"></div>'
+    +'<div class="pbk-row pbk-fld"><div><label class="form-label">Tanggal</label><input type="date" class="form-input" id="pbk-tanggal" value="'+pbkEsc(f.tanggal)+'"></div>'
+    +'<div><label class="form-label">Jenis</label><select class="form-input" id="pbk-jenis">'+jenisList.map(j=>'<option'+(f.jenis===j?' selected':'')+'>'+pbkEsc(j)+'</option>').join('')+'</select></div></div>'
+    +'<div class="pbk-fld"><label class="form-label">Item</label><input class="form-input" id="pbk-item" placeholder="mis. Telur, Santan, Penjualan" value="'+pbkEsc(f.item)+'"></div>'
+    +'<div class="pbk-fld"><label class="form-label">Metode</label>'+chips('metode',pbkOpsi('metode'))+'</div>'
+    +'<div class="pbk-fld"><label class="form-label">Catatan (opsional)</label><input class="form-input" id="pbk-catatan" value="'+pbkEsc(f.catatan)+'"></div>'
+    +'<div class="pbk-act"><button class="b1" onclick="closePbkForm()">Tutup</button><button class="b2" id="pbk-save" onclick="pbkSave()">Simpan</button></div>'
+    +'<div class="pbk-st '+(cls||'')+'" id="pbk-st">'+(st||'')+'</div>';
+}
+async function pbkSave(){
+  pbkGrab(); const f=_pbkF, st=document.getElementById('pbk-st'), btn=document.getElementById('pbk-save');
+  const bad=m=>{ st.textContent=m; st.className='pbk-st err'; };
+  if(!(+f.jumlah>0)) return bad('Isi jumlahnya dulu');
+  if(!String(f.item).trim()) return bad('Isi item-nya dulu');
+  if(!f.tanggal) return bad('Pilih tanggal');
+  const p=await getPrivateSettings(); btn.disabled=true; st.textContent='Menyimpan…'; st.className='pbk-st';
+  try{
+    const res=await fetch(p.bukukas_url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:p.bukukas_secret,action:'add',oleh:(currentUser&&currentUser.nama)||'',row:{tanggal:f.tanggal,arah:f.arah,jenis:f.jenis,item:String(f.item).trim(),metode:f.metode,jumlah:+f.jumlah,catatan:f.catatan}})});
+    const j=await res.json();
+    if(!j||!j.ok) throw new Error(j&&j.error||'gagal');
+    const msg='✓ Tersimpan: '+f.arah+' Rp'+(+f.jumlah).toLocaleString('id-ID')+' · '+String(f.item).trim();
+    f.item=f.arah==='Masuk'?'Penjualan':''; f.jumlah=''; f.catatan='';
+    renderPbkForm(msg,'ok'); _pbk=null; loadBukuKas(true);
+  }catch(e){ btn.disabled=false; bad('⚠️ Gagal simpan: '+(e.message||e)+'. Pastikan script Buku Kas sudah di-update.'); }
+}
 function pbkRp(n){ n=+n||0; const a=Math.abs(n), s=n<0?'-':''; if(a>=1e9) return s+'Rp'+(a/1e9).toFixed(1).replace('.',',')+' M'; if(a>=1e6) return s+'Rp'+(a/1e6).toFixed(1).replace('.',',')+' jt'; if(a>=1e3) return s+'Rp'+Math.round(a/1e3)+' rb'; return s+'Rp'+a; }
 function pbkMonthName(ym){ const p=String(ym).split('-'); const M=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember']; return (M[(+p[1]||1)-1]||'')+' '+p[0]; }
 async function loadBukuKas(force){
@@ -3723,7 +3798,7 @@ async function loadBukuKas(force){
     const res=await fetch(url+(url.indexOf('?')<0?'?':'&')+'secret='+encodeURIComponent(sec));
     const j=await res.json();
     if(!j||!j.ok) throw new Error(j&&j.error||'gagal');
-    _pbk=(j.months||[]).filter(m=>m&&m.bulan); _pbkIdx=_pbk.length-1; renderBukuKas();
+    _pbk=(j.months||[]).filter(m=>m&&m.bulan); if(j.opsi) _pbkOpsi=j.opsi; _pbkIdx=_pbk.length-1; renderBukuKas();
   }catch(e){ box.innerHTML='<div class="pbk-msg">⚠️ Angka belum bisa dimuat. Cek URL &amp; kode rahasia di Pengaturan.</div>'; }
 }
 function pbkStep(d){ if(!_pbk) return; _pbkIdx=Math.max(0,Math.min(_pbk.length-1,_pbkIdx+d)); renderBukuKas(); }
@@ -3744,7 +3819,114 @@ function renderBukuKas(){
     +'<div class="pbk-tile hl"><small>Bersih</small><b>'+pbkRp(m.bersih)+'</b>'+(m.pemasukan?'<i>margin '+Math.round(m.bersih/m.pemasukan*100)+'%</i>':'')+'</div>'
     +'</div>'
     +(tot>0?'<div class="pbk-sec">Metode pembayaran</div><div class="pbk-bar">'+bar+'</div><div class="pbk-leg">'+leg+'</div>':'')
-    +(jen.length?'<div class="pbk-sec">Pengeluaran terbesar</div><div class="pbk-top3">'+jen.map(e=>'<div><span>'+e[0]+'</span><b>'+pbkRp(e[1])+' · '+Math.round(e[1]/(m.pengeluaran||1)*100)+'%</b></div>').join('')+'</div>':'');
+    +(jen.length?'<div class="pbk-sec">Pengeluaran terbesar</div><div class="pbk-top3">'+jen.map(e=>'<div><span>'+e[0]+'</span><b>'+pbkRp(e[1])+' · '+Math.round(e[1]/(m.pengeluaran||1)*100)+'%</b></div>').join('')+'</div>':'')
+    +'<button class="pbk-pdf" id="pbk-pdf-btn" onclick="pbkExportPdf(\''+m.bulan+'\')">📄 Export PDF '+pbkMonthName(m.bulan)+'</button>'
+    +'<button class="pbk-pdf" style="margin-top:6px" onclick="openPbkShare()">🔗 Laporan Digital untuk Owner</button>';
+}
+// ----- Link laporan digital (viewer /laporan/kas.html, satu link aktif) -----
+function pbkExecId(u){ const m=/\/macros\/s\/([^/]+)\/exec/.exec(u||''); return m?m[1]:''; }
+async function pbkPost(body){ const p=await getPrivateSettings(); const r=await fetch(p.bukukas_url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({secret:p.bukukas_secret},body))}); const j=await r.json(); if(!j||!j.ok) throw new Error((j&&j.error)||'gagal'); return j; }
+async function openPbkShare(st,cls){
+  const p=await getPrivateSettings()||{}; const link=p.bukukas_share_link||'';
+  document.getElementById('pbk-form').innerHTML='<h3>Laporan Digital</h3><div class="sub">Link halaman laporan keuangan (baca saja) untuk dikirim ke owner. Selalu menampilkan angka terbaru dari Sheet.</div>'
+    +(link?'<div class="pbk-fld"><label class="form-label">Link aktif</label><input class="form-input" id="pbk-share-link" readonly value="'+pbkEsc(link)+'" onclick="this.select()"></div>'
+      +'<div class="pbk-act"><button class="b1" onclick="pbkShareCopy()">Salin</button><button class="b2" onclick="pbkShareWa()">Kirim via WhatsApp</button></div>'
+      +'<div class="pbk-act" style="grid-template-columns:1fr 1fr;margin-top:8px"><button class="b1" onclick="pbkShareNew(true)">Ganti link</button><button class="b1" style="color:var(--r)" onclick="pbkShareOff()">Matikan link</button></div>'
+      :'<div class="pbk-act" style="grid-template-columns:1fr 1.4fr"><button class="b1" onclick="closePbkForm()">Tutup</button><button class="b2" onclick="pbkShareNew(false)">Buat link</button></div>')
+    +'<div class="pbk-st '+(cls||'')+'" id="pbk-st">'+(st||'Siapa pun yang punya link bisa melihat laporan. Ganti atau matikan link kalau sudah tidak dipakai.')+'</div>';
+  document.getElementById('pbk-modal').classList.add('open');
+}
+async function pbkShareNew(ganti){
+  if(ganti && !confirm('Buat link baru? Link lama langsung tidak bisa dibuka lagi.')) return;
+  const st=document.getElementById('pbk-st'); st.textContent='Membuat link…'; st.className='pbk-st';
+  try{ const p=await getPrivateSettings(); const id=pbkExecId(p.bukukas_url); if(!id) throw new Error('URL script tidak valid');
+    const j=await pbkPost({action:'share_new'});
+    const base=location.href.split('#')[0].split('?')[0].replace(/[^/]*$/,'');
+    const link=base+'laporan/kas.html#'+id+'.'+j.token;
+    const r=await setPrivateSetting('bukukas_share_link',link); if(r&&r.error) throw new Error(r.error.message);
+    openPbkShare('✓ Link siap dikirim','ok');
+  }catch(e){ st.textContent='⚠️ Gagal: '+(e.message||e)+'. Pastikan script Buku Kas sudah di-update.'; st.className='pbk-st err'; }
+}
+async function pbkShareOff(){
+  if(!confirm('Matikan link laporan? Owner tidak bisa membuka laporan sampai dibuat link baru.')) return;
+  const st=document.getElementById('pbk-st'); st.textContent='Mematikan…'; st.className='pbk-st';
+  try{ await pbkPost({action:'share_off'}); await setPrivateSetting('bukukas_share_link',''); openPbkShare('✓ Link sudah dimatikan','ok'); }
+  catch(e){ st.textContent='⚠️ Gagal: '+(e.message||e); st.className='pbk-st err'; }
+}
+function pbkShareCopy(){ const i=document.getElementById('pbk-share-link'); i.select(); try{ navigator.clipboard.writeText(i.value); }catch(_){ document.execCommand('copy'); } const st=document.getElementById('pbk-st'); st.textContent='✓ Link disalin'; st.className='pbk-st ok'; }
+function pbkShareWa(){ const v=document.getElementById('pbk-share-link').value; window.open('https://wa.me/?text='+encodeURIComponent('Laporan keuangan Indonesian Bakery (rahasia, jangan diteruskan):\n'+v),'_blank'); }
+// ----- Export PDF laporan bulanan (jsPDF, dimuat saat dibutuhkan) -----
+function pbkLoadJs(src){ return new Promise((ok,no)=>{ if(document.querySelector('script[src="'+src+'"]')) return ok(); const t=document.createElement('script'); t.src=src; t.onload=ok; t.onerror=()=>no(new Error('gagal memuat '+src)); document.head.appendChild(t); }); }
+async function pbkExportPdf(bulan){
+  const btn=document.getElementById('pbk-pdf-btn'), lbl=btn?btn.textContent:'';
+  const setB=(t,d)=>{ if(btn){ btn.textContent=t; btn.disabled=!!d; } };
+  try{
+    setB('⏳ Menyiapkan PDF…',1);
+    const p=await getPrivateSettings();
+    if(!(p&&p.bukukas_url&&p.bukukas_secret)) throw new Error('script Buku Kas belum dipasang');
+    await pbkLoadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
+    await pbkLoadJs('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js');
+    const res=await fetch(p.bukukas_url+(p.bukukas_url.indexOf('?')<0?'?':'&')+'secret='+encodeURIComponent(p.bukukas_secret)+'&bulan='+encodeURIComponent(bulan));
+    const j=await res.json(); if(!j||!j.ok) throw new Error((j&&j.error)||'data gagal dimuat');
+    if(!Array.isArray(j.rows)) throw new Error('script Buku Kas perlu di-update');
+    const blob=pbkBuildPdf(bulan,j.rows), name='Laporan_Pembukuan_'+pbkMonthName(bulan).replace(' ','_')+'.pdf';
+    const file=new File([blob],name,{type:'application/pdf'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){ try{ await navigator.share({files:[file],title:name}); setB(lbl); return; }catch(e){ if(e&&e.name==='AbortError'){ setB(lbl); return; } } }
+    const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000);
+    setB(lbl);
+  }catch(e){ setB(lbl); alert('Export PDF gagal: '+(e.message||e)); }
+}
+function pbkBuildPdf(bulan,rows){
+  const { jsPDF }=window.jspdf, doc=new jsPDF({unit:'mm',format:'a4'}), W=210, M=14;
+  const MAR=[123,45,58], GRN=[29,111,66], GRY=[107,107,107];
+  const rp=n=>(n<0?'-':'')+'Rp'+Math.abs(Math.round(n)).toLocaleString('id-ID');
+  const pc=(a,b)=>b?(a/b*100).toFixed(1).replace('.',',')+'%':'0%';
+  const tgl=d=>{ const x=d.split('-'); return (+x[2])+' '+pbkMonthName(x[0]+'-'+x[1]).slice(0,3)+' '+x[0]; };
+  const wm=()=>{ doc.saveGraphicsState(); doc.setGState(new doc.GState({opacity:0.09})); doc.setTextColor(150,150,150); doc.setFont('helvetica','normal'); doc.setFontSize(60); doc.text('CONFIDENTIAL',W/2,172,{angle:35,align:'center'}); doc.restoreGraphicsState(); };
+  const cab=r=>/delima/i.test(String(r.item||''))?'Delima':'Melur';
+  const masuk=rows.filter(r=>r.arah==='Masuk'), keluar=rows.filter(r=>r.arah==='Keluar');
+  const sum=a=>a.reduce((s,r)=>s+(+r.jumlah||0),0);
+  const pi=sum(masuk), po=sum(keluar), pM=sum(masuk.filter(r=>cab(r)==='Melur')), pD=sum(masuk.filter(r=>cab(r)==='Delima'));
+  const grp=(a,k)=>{ const o={}; a.forEach(r=>{ const key=(k(r)||'—'); o[key]=(o[key]||0)+(+r.jumlah||0); }); return Object.entries(o).sort((x,y)=>y[1]-x[1]); };
+  const met=grp(masuk,r=>r.metode==='TF'?'Transfer':r.metode), jen=grp(keluar,r=>r.jenis||'Tanpa jenis');
+  const head={fillColor:MAR,textColor:255,fontStyle:'bold',fontSize:8.5}, body={fontSize:9,textColor:[43,43,43],lineColor:[234,221,224],lineWidth:{bottom:0.2}};
+  const hr=d=>{ if(d.section==='head'&&d.column.index>0) d.cell.styles.halign='right'; };
+  const wmHook={willDrawPage:wm};
+  wm();
+  doc.setFont('helvetica','bold'); doc.setFontSize(19); doc.setTextColor(...MAR); doc.text('Laporan Pembukuan',M,22);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...GRY); doc.text('Indonesian Bakery Pekanbaru · '+pbkMonthName(bulan),M,28);
+  doc.setDrawColor(...MAR); doc.setLineWidth(0.4); doc.roundedRect(W-M-30,15,30,6.5,1,1);
+  doc.setFont('helvetica','bold'); doc.setFontSize(7.5); doc.setTextColor(...MAR); doc.text('CONFIDENTIAL',W-M-15,19.4,{align:'center'});
+  doc.setFont('helvetica','normal'); doc.setTextColor(...GRY); doc.text('Dibuat '+tgl(finTodayWIB()),W-M,27,{align:'right'});
+  doc.setLineWidth(0.9); doc.line(M,32,W-M,32);
+  doc.setFont('helvetica','bold'); doc.setFontSize(11.5); doc.setTextColor(...MAR); doc.text('Ringkasan',M,41);
+  doc.autoTable({startY:44,margin:{left:M,right:M},theme:'plain',headStyles:head,bodyStyles:body,columnStyles:{1:{halign:'right'}},
+    head:[['Keterangan','Jumlah']],
+    body:[['Pemasukan',rp(pi)],['   · Melur',rp(pM)],['   · Delima',rp(pD)],['Pengeluaran',rp(po)],['Bersih',rp(pi-po)],['Margin',pi?Math.round((pi-po)/pi*100)+'%':'—']],
+    didParseCell:d=>{ hr(d); if(d.section==='body'){ if(d.row.index===1||d.row.index===2){ d.cell.styles.textColor=GRY; d.cell.styles.fontSize=8.5; } if(d.row.index===4) d.cell.styles.fontStyle='bold'; if(d.row.index===4&&d.column.index===1) d.cell.styles.textColor=(pi-po)<0?MAR:GRN; } },
+    ...wmHook});
+  let y=doc.lastAutoTable.finalY+9;
+  doc.setFont('helvetica','bold'); doc.setFontSize(11.5); doc.setTextColor(...MAR); doc.text('Rincian',M,y);
+  const half=(W-2*M-6)/2;
+  doc.autoTable({startY:y+3,margin:{left:M,right:W-M-half},tableWidth:half,theme:'plain',headStyles:head,bodyStyles:body,columnStyles:{1:{halign:'right'},2:{halign:'right'}},
+    head:[['Pemasukan per metode','Jumlah','%']],body:met.length?met.map(e=>[e[0],rp(e[1]),pc(e[1],pi)]):[['Belum ada','','']],didParseCell:hr,...wmHook});
+  const yL=doc.lastAutoTable.finalY;
+  doc.autoTable({startY:y+3,margin:{left:M+half+6,right:M},tableWidth:half,theme:'plain',headStyles:head,bodyStyles:body,columnStyles:{1:{halign:'right'},2:{halign:'right'}},
+    head:[['Pengeluaran per jenis','Jumlah','%']],body:jen.length?jen.map(e=>[e[0],rp(e[1]),pc(e[1],po)]):[['Belum ada','','']],didParseCell:hr,...wmHook});
+  y=Math.max(yL,doc.lastAutoTable.finalY)+6;
+  doc.autoTable({startY:y,margin:{left:M,right:W-M-half},tableWidth:half,theme:'plain',headStyles:head,bodyStyles:body,columnStyles:{1:{halign:'right'},2:{halign:'right'}},
+    head:[['Pemasukan per cabang','Jumlah','%']],body:[['Melur',rp(pM),pc(pM,pi)],['Delima',rp(pD),pc(pD,pi)]],didParseCell:hr,...wmHook});
+  doc.addPage(); wm();
+  doc.setFont('helvetica','bold'); doc.setFontSize(11.5); doc.setTextColor(...MAR); doc.text('Daftar Transaksi · '+pbkMonthName(bulan),M,20);
+  doc.autoTable({startY:23,margin:{left:M,right:M,top:16,bottom:16},theme:'plain',headStyles:head,bodyStyles:{...body,fontSize:8.2,cellPadding:1.4},
+    columnStyles:{0:{cellWidth:24},5:{halign:'right',cellWidth:28}},
+    head:[['Tanggal','Arus','Jenis','Item','Metode','Jumlah']],
+    body:rows.map(r=>[tgl(r.tanggal),r.arah||'',r.jenis||'',r.item||'',r.metode==='TF'?'Transfer':(r.metode||''),rp(+r.jumlah||0)]),
+    didParseCell:d=>{ if(d.section==='head'&&d.column.index===5) d.cell.styles.halign='right'; if(d.section==='body'&&(d.column.index===1||d.column.index===5)){ d.cell.styles.textColor=d.row.raw[1]==='Masuk'?GRN:MAR; if(d.column.index===1) d.cell.styles.fontStyle='bold'; } },
+    ...wmHook});
+  const n=doc.getNumberOfPages();
+  for(let i=1;i<=n;i++){ doc.setPage(i); doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(150); doc.text('Confidential · Halaman '+i+'/'+n,W/2,289,{align:'center'}); }
+  return doc.output('blob');
 }
 async function loadBukuKasSetting(){
   const p = await getPrivateSettings();
