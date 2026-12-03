@@ -501,6 +501,10 @@ body.font-xl{zoom:1.25;}
 .pbk-st.ok{color:#1D6F42;font-weight:600;} .pbk-st.err{color:var(--r);}
 .pbk-pdf{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;margin-top:12px;padding:9px;border-radius:10px;border:1px dashed rgba(255,255,255,.45);background:transparent;color:#fff;font-family:inherit;font-size:12.5px;font-weight:700;cursor:pointer;}
 .pbk-pdf:disabled{opacity:.6;}
+.pbk-bh{background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px;}
+.pbk-bh-t{font-size:12.5px;font-weight:700;color:var(--text2);margin-bottom:6px;}
+.pbk-ck{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);margin-top:8px;}
+.pbk-bh-h{font-size:11.5px;color:var(--text3);margin-top:4px;min-height:14px;}
 .pbk-msg{font-size:11.5px;color:rgba(255,255,255,.8);line-height:1.5;}
 .fin-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
 .fin-card{background:var(--surface);border:1.5px solid var(--border);border-radius:12px;padding:10px 8px;text-align:center;cursor:pointer;}
@@ -3737,23 +3741,42 @@ async function saveDriveUrl(){
   driveScriptUrl = v; el.textContent = '✓ Tersimpan'; el.className = 'add-status ok'; setTimeout(()=>{ el.textContent = ''; }, 1800);
 }
 // ===== BUKU KAS (angka dari Google Sheet pembukuan, khusus Super Admin) =====
-let _pbk = null, _pbkIdx = -1, _pbkOpsi = null, _pbkF = null;
+let _pbk = null, _pbkIdx = -1, _pbkOpsi = null, _pbkF = null, _pbkBahan = null;
 function pbkOpsi(k){ const d={arah:['Keluar','Masuk'],jenis:['Bahan Baku','Operasional','Omzet','Gaji','Bonus','Barang Titipan','Barang Dagangan','Pinjaman'],metode:['Cash','QRIS','TF','Gojek']}; const v=_pbkOpsi&&_pbkOpsi[k]; return (v&&v.length)?v:d[k]; }
 function pbkEsc(t){ return String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 async function openPbkForm(){
   const p=await getPrivateSettings();
   if(!(p&&p.bukukas_url&&p.bukukas_secret)){ window.open('https://docs.google.com/spreadsheets/d/1l5e-1TGH01iJHdtMTjoY0BJySP3qAoHQQ7GvrEKRpKQ/edit#gid=1359439489','_blank'); return; }
-  if(!_pbkF) _pbkF={arah:'Keluar',tanggal:finTodayWIB(),jenis:'Bahan Baku',item:'',metode:'Cash',jumlah:'',catatan:''};
-  else { _pbkF.item=''; _pbkF.jumlah=''; _pbkF.catatan=''; if(_pbkF.arah==='Masuk') _pbkF.item='Penjualan'; }
+  if(!_pbkF) _pbkF={arah:'Keluar',tanggal:finTodayWIB(),jenis:'Bahan Baku',item:'',metode:'Cash',jumlah:'',catatan:'',bahanId:'',qty:'',unit:'',stok:true};
+  else { _pbkF.item=''; _pbkF.jumlah=''; _pbkF.catatan=''; _pbkF.bahanId=''; _pbkF.qty=''; _pbkF.unit=''; _pbkF.stok=true; if(_pbkF.arah==='Masuk') _pbkF.item='Penjualan'; }
   renderPbkForm(''); document.getElementById('pbk-modal').classList.add('open');
+  if(!_pbkBahan){ try{ const r=await sb.from('ingredients').select('id,name,unit,category,is_active').order('name'); _pbkBahan=(r.data||[]).filter(b=>b.is_active!==false); if(document.getElementById('pbk-modal').classList.contains('open')){ pbkGrab(); renderPbkForm(''); } }catch(_){ _pbkBahan=[]; } }
 }
+function pbkIsBahan(){ return _pbkF && _pbkF.arah==='Keluar' && _pbkF.jenis==='Bahan Baku'; }
+function pbkPickBahan(v){ pbkGrab(); const b=(_pbkBahan||[]).find(x=>String(x.id)===String(v)); _pbkF.bahanId=b?b.id:''; if(b){ _pbkF.item=b.name; _pbkF.unit=b.unit; } renderPbkForm(''); }
+function pbkStokHint(){ const f=_pbkF; if(!pbkIsBahan()||!f.stok) return ''; const b=(_pbkBahan||[]).find(x=>String(x.id)===String(f.bahanId)); const q=parseFloat(String(f.qty||'').replace(',','.'));
+  if(!b) return 'Pilih bahan supaya stok bisa bertambah.'; if(!(q>0)||!f.unit) return 'Isi jumlah & satuan supaya stok bertambah.';
+  const c=bahanConvert(q,f.unit,b.unit); return c==null?'⚠️ Satuan '+f.unit+' beda dari satuan bahan ('+b.unit+'), stok tidak akan bertambah.':'→ stok "'+b.name+'" bertambah '+bahanFmt(c)+' '+b.unit+' (Melur)'; }
 function closePbkForm(){ document.getElementById('pbk-modal').classList.remove('open'); }
 function pbkSet(k,v){ pbkGrab(); _pbkF[k]=v;
   if(k==='arah'){ if(v==='Masuk'){ _pbkF.jenis='Omzet'; if(!_pbkF.item) _pbkF.item='Penjualan'; } else { if(_pbkF.jenis==='Omzet') _pbkF.jenis='Bahan Baku'; if(_pbkF.item==='Penjualan') _pbkF.item=''; } }
   renderPbkForm(''); }
 function pbkGrab(){ const g=id=>{ const el=document.getElementById(id); return el?el.value:undefined; };
-  ['tanggal','jenis','item','catatan'].forEach(k=>{ const v=g('pbk-'+k); if(v!==undefined) _pbkF[k]=v; });
+  ['tanggal','jenis','item','catatan','qty','unit'].forEach(k=>{ const v=g('pbk-'+k); if(v!==undefined) _pbkF[k]=v; });
+  const ck=document.getElementById('pbk-stok'); if(ck) _pbkF.stok=ck.checked;
   const a=g('pbk-jumlah'); if(a!==undefined) _pbkF.jumlah=String(a).replace(/\D/g,''); }
+function pbkBahanBlock(){
+  const f=_pbkF, list=_pbkBahan;
+  if(!list) return '<div class="pbk-fld pbk-bh"><div class="pbk-bh-t">🥚 Stok bahan</div><div class="sub" style="margin:0">Memuat daftar bahan…</div></div>';
+  const cats={}; list.forEach(b=>{ const c=b.category||'Lainnya'; (cats[c]=cats[c]||[]).push(b); });
+  const opts='<option value="">— pilih bahan —</option>'+Object.keys(cats).sort().map(c=>'<optgroup label="'+pbkEsc(c)+'">'+cats[c].map(b=>'<option value="'+b.id+'"'+(String(f.bahanId)===String(b.id)?' selected':'')+'>'+pbkEsc(b.name)+' ('+pbkEsc(b.unit)+')</option>').join('')+'</optgroup>').join('');
+  return '<div class="pbk-fld pbk-bh"><div class="pbk-bh-t">🥚 Stok bahan</div>'
+    +'<select class="form-input" id="pbk-bahan" onchange="pbkPickBahan(this.value)">'+opts+'</select>'
+    +'<div class="pbk-row" style="margin-top:8px"><input class="form-input" id="pbk-qty" inputmode="decimal" placeholder="Jumlah, mis. 25" value="'+pbkEsc(f.qty||'')+'" oninput="pbkGrab();document.getElementById(\'pbk-stok-h\').textContent=pbkStokHint()">'
+    +'<select class="form-input" id="pbk-unit" onchange="pbkGrab();document.getElementById(\'pbk-stok-h\').textContent=pbkStokHint()"><option value="">Satuan</option>'+FIN_UNITS.map(u=>'<option'+(f.unit===u?' selected':'')+'>'+u+'</option>').join('')+'</select></div>'
+    +'<label class="pbk-ck"><input type="checkbox" id="pbk-stok"'+(f.stok?' checked':'')+' onchange="pbkGrab();document.getElementById(\'pbk-stok-h\').textContent=pbkStokHint()"> Tambahkan ke stok bahan</label>'
+    +'<div class="pbk-bh-h" id="pbk-stok-h">'+pbkEsc(pbkStokHint())+'</div></div>';
+}
 function pbkFmtAmt(el){ const d=el.value.replace(/\D/g,''); el.value=d?(+d).toLocaleString('id-ID'):''; }
 function renderPbkForm(st,cls){
   const f=_pbkF, chips=(k,list)=>'<div class="pbk-chips">'+list.map(o=>'<button type="button" class="'+(f[k]===o?'on':'')+'" onclick="pbkSet(\''+k+'\',\''+pbkEsc(o)+'\')">'+pbkEsc(o)+'</button>').join('')+'</div>';
@@ -3762,7 +3785,8 @@ function renderPbkForm(st,cls){
     +'<div class="pbk-seg"><button class="k '+(f.arah==='Keluar'?'on':'')+'" onclick="pbkSet(\'arah\',\'Keluar\')">↑ Keluar</button><button class="m '+(f.arah==='Masuk'?'on':'')+'" onclick="pbkSet(\'arah\',\'Masuk\')">↓ Masuk</button></div>'
     +'<label class="form-label">Jumlah</label><div class="pbk-amt"><span>Rp</span><input id="pbk-jumlah" inputmode="numeric" placeholder="0" value="'+(f.jumlah?(+f.jumlah).toLocaleString('id-ID'):'')+'" oninput="pbkFmtAmt(this)"></div>'
     +'<div class="pbk-row pbk-fld"><div><label class="form-label">Tanggal</label><input type="date" class="form-input" id="pbk-tanggal" value="'+pbkEsc(f.tanggal)+'"></div>'
-    +'<div><label class="form-label">Jenis</label><select class="form-input" id="pbk-jenis">'+jenisList.map(j=>'<option'+(f.jenis===j?' selected':'')+'>'+pbkEsc(j)+'</option>').join('')+'</select></div></div>'
+    +'<div><label class="form-label">Jenis</label><select class="form-input" id="pbk-jenis" onchange="pbkGrab();renderPbkForm(\'\')">'+jenisList.map(j=>'<option'+(f.jenis===j?' selected':'')+'>'+pbkEsc(j)+'</option>').join('')+'</select></div></div>'
+    +(pbkIsBahan()?pbkBahanBlock():'')
     +'<div class="pbk-fld"><label class="form-label">Item</label><input class="form-input" id="pbk-item" placeholder="mis. Telur, Santan, Penjualan" value="'+pbkEsc(f.item)+'"></div>'
     +'<div class="pbk-fld"><label class="form-label">Metode</label>'+chips('metode',pbkOpsi('metode'))+'</div>'
     +'<div class="pbk-fld"><label class="form-label">Catatan (opsional)</label><input class="form-input" id="pbk-catatan" value="'+pbkEsc(f.catatan)+'"></div>'
@@ -3777,12 +3801,20 @@ async function pbkSave(){
   if(!f.tanggal) return bad('Pilih tanggal');
   const p=await getPrivateSettings(); btn.disabled=true; st.textContent='Menyimpan…'; st.className='pbk-st';
   try{
-    const res=await fetch(p.bukukas_url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:p.bukukas_secret,action:'add',oleh:(currentUser&&currentUser.nama)||'',row:{tanggal:f.tanggal,arah:f.arah,jenis:f.jenis,item:String(f.item).trim(),metode:f.metode,jumlah:+f.jumlah,catatan:f.catatan}})});
+    const res=await fetch(p.bukukas_url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({secret:p.bukukas_secret,action:'add',oleh:(currentUser&&currentUser.nama)||'',row:{tanggal:f.tanggal,arah:f.arah,jenis:f.jenis,item:String(f.item).trim(),metode:f.metode,jumlah:+f.jumlah,catatan:[(pbkIsBahan()&&f.qty&&f.unit)?f.qty+' '+f.unit:'',f.catatan].filter(Boolean).join(' · ')}})});
     const j=await res.json();
     if(!j||!j.ok) throw new Error(j&&j.error||'gagal');
+    let stokMsg='';
+    if(pbkIsBahan()&&f.stok){
+      const b=(_pbkBahan||[]).find(x=>String(x.id)===String(f.bahanId)), q=parseFloat(String(f.qty||'').replace(',','.')), c=b&&q>0&&f.unit?bahanConvert(q,f.unit,b.unit):null;
+      if(c==null) stokMsg=' · ⚠️ stok bahan tidak ditambah (cek bahan/jumlah/satuan)';
+      else { const r=await sb.from('ingredient_movements').insert({ingredient_id:b.id,type:'masuk',qty:c,movement_date:f.tanggal,user_name:currentUser.nama,note:'Buku Kas: '+String(f.item).trim()});
+        stokMsg=(r&&r.error)?' · ⚠️ stok bahan gagal: '+r.error.message:' · stok '+b.name+' +'+bahanFmt(c)+' '+b.unit; }
+    }
     const msg='✓ Tersimpan: '+f.arah+' Rp'+(+f.jumlah).toLocaleString('id-ID')+' · '+String(f.item).trim();
     f.item=f.arah==='Masuk'?'Penjualan':''; f.jumlah=''; f.catatan='';
-    renderPbkForm(msg,'ok'); _pbk=null; loadBukuKas(true);
+    f.bahanId=''; f.qty=''; f.unit=''; f.stok=true;
+    renderPbkForm(msg+stokMsg,stokMsg.indexOf('⚠️')>=0?'err':'ok'); _pbk=null; loadBukuKas(true);
   }catch(e){ btn.disabled=false; bad('⚠️ Gagal simpan: '+(e.message||e)+'. Pastikan script Buku Kas sudah di-update.'); }
 }
 function pbkRp(n){ n=+n||0; const a=Math.abs(n), s=n<0?'-':''; if(a>=1e9) return s+'Rp'+(a/1e9).toFixed(1).replace('.',',')+' M'; if(a>=1e6) return s+'Rp'+(a/1e6).toFixed(1).replace('.',',')+' jt'; if(a>=1e3) return s+'Rp'+Math.round(a/1e3)+' rb'; return s+'Rp'+a; }
