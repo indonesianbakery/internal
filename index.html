@@ -1467,6 +1467,13 @@ body{ max-width:none; }
   <div class="modal-sheet pp-sheet"><div id="prd-modal-body"></div></div>
 </div>
 
+<div id="screen-marketing" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="show('overview')">← Kembali</button>
+    <span class="sub-title">🎯 Marketing</span>
+  </div>
+  <div class="sub-body"><div id="mkt-head"></div><div id="mkt-body"></div></div>
+</div>
 <div class="modal-overlay" id="mkt-modal" onclick="if(event.target===this)mktClose()">
   <div class="modal-sheet pp-sheet"><div id="mkt-modal-body"></div></div>
 </div>
@@ -1501,12 +1508,10 @@ body{ max-width:none; }
       <button class="period-btn active" data-t="ringkasan" onclick="setFinTab('ringkasan')">Ringkasan</button>
       <button class="period-btn" data-t="penjualan" onclick="setFinTab('penjualan')">Penjualan</button>
       <button class="period-btn" data-t="pengeluaran" onclick="setFinTab('pengeluaran')">Pengeluaran</button>
-      <button class="period-btn" data-t="marketing" id="fin-tab-mkt-btn" style="display:none" onclick="setFinTab('marketing')">🎯 Marketing</button>
     </div>
     <div id="fin-tab-ringkasan"></div>
     <div id="fin-tab-penjualan" style="display:none"></div>
     <div id="fin-tab-pengeluaran" style="display:none"></div>
-    <div id="fin-tab-marketing" style="display:none"></div>
   </div>
 </div>
 
@@ -2932,8 +2937,7 @@ function setFinPeriod(p){ finPeriod=p; document.querySelectorAll('#fin-period-ro
 function setFinTab(t){
   finTab=t;
   document.querySelectorAll('#fin-tab-row .period-btn').forEach(b=>b.classList.toggle('active',b.dataset.t===t));
-  ['ringkasan','penjualan','pengeluaran','marketing'].forEach(x=>{ document.getElementById('fin-tab-'+x).style.display = x===t ? '' : 'none'; });
-  if (t==='marketing') mktLoad();
+  ['ringkasan','penjualan','pengeluaran'].forEach(x=>{ document.getElementById('fin-tab-'+x).style.display = x===t ? '' : 'none'; });
 }
 function setFinBasis(k){ finBasis=k; finRenderRingkasan(); }
 
@@ -2962,7 +2966,6 @@ async function finFetchEstimate(from,to,branches){
   return out;
 }
 async function loadKeuangan(){
-  { const mb=document.getElementById('fin-tab-mkt-btn'); if(mb) mb.style.display=mktCan()?'':'none'; if(finTab==='marketing'){ if(mktCan()) mktLoad(); else setFinTab('ringkasan'); } }
   const {from,to}=finRange(), brs=finBranches();
   ['ringkasan','penjualan','pengeluaran'].forEach(x=>{ document.getElementById('fin-tab-'+x).innerHTML='<div class="loading"><div class="spinner"></div>Memuat...</div>'; });
   const [dep,pos,est,exp] = await Promise.all([
@@ -6120,6 +6123,7 @@ const SB_NAV = [
   {scr:'overview', ic:'🏠', label:'Beranda', roles:['master','manager','karyawan']},
   {scr:'dashboard', ic:'📊', label:'Dashboard', roles:['master','manager']},
   {scr:'keuangan', ic:'🧾', label:'Penjualan & Keuangan', roles:['master','manager'], fn:'openKeuangan'},
+  {scr:'marketing', ic:'🎯', label:'Marketing', roles:['master'], fn:'openMarketing'},
   {scr:'bahan', ic:'🧂', label:'Stok Bahan', roles:['master','manager'], fn:'openBahan'},
   {scr:'masuk', ic:'📥', label:'Barang Masuk', roles:['master','manager'], fn:'openMasuk'},
   {scr:'shelf', ic:'🏷️', label:'Kedaluwarsa', roles:['master','manager','karyawan'], fn:'openShelfReport'},
@@ -7446,63 +7450,81 @@ async function prdBaseDel(id){
 const MKT_PLATFORMS={ 'Toko (walk-in)':['cash','qris','transfer','debit','split'], 'GoFood':['gofood'], 'GrabFood':['grabfood','grab'], 'TikTok Go':['tiktok'], 'ShopeeFood':['shopeefood','shopee'], 'Instagram':null, 'Lainnya':null };
 const MKT_ADS_PLATFORMS=['Instagram / Facebook','TikTok','Google','GoFood Ads','GrabFood Ads','Lainnya'];
 const MKT_KOL_STATUS={dihubungi:'📨 Dihubungi',setuju:'🤝 Setuju',posting:'📸 Sudah posting',selesai:'✅ Selesai',batal:'✗ Batal'};
-let mktData={promos:[],kols:[],ads:[],sales:{}};
+let mktData={promos:[],kols:[],ads:[],sales:{}}, mktPeriod='bulan', mktTab='ringkasan', mktBr='all';
+function mktRange(){ const t=finTodayWIB();
+  if (mktPeriod==='lalu') { const d=new Date(Date.UTC(+t.slice(0,4),+t.slice(5,7)-2,1)); return finMonthRange(d.toISOString().slice(0,7)); }
+  if (String(mktPeriod).startsWith('m:')) return finMonthRange(mktPeriod.slice(2));
+  if (mktPeriod==='30') return {from:finAddDays(t,-29),to:t};
+  return {from:t.slice(0,8)+'01',to:t}; }
+function mktBrLabel(arr){ return (!arr||!arr.length||arr.length>=Object.keys(BRANCHES).length) ? 'Semua cabang' : arr.map(b=>BRANCHES[b]||b).join(', '); }
+function mktBrMatch(arr){ return mktBr==='all' || !arr || !arr.length || arr.includes(mktBr); }
+async function openMarketing(){
+  show('marketing');
+  document.getElementById('mkt-head').innerHTML=
+    '<div class="period-row">'+[['bulan','Bulan ini'],['lalu','Bulan lalu'],['30','30 hari']].map(x=>'<button class="period-btn'+(mktPeriod===x[0]?' active':'')+'" onclick="mktPeriod=\''+x[0]+'\';openMarketing()">'+x[1]+'</button>').join('')
+    +'<select class="period-btn'+(String(mktPeriod).startsWith('m:')?' active':'')+'" style="font-family:inherit" onfocus="finMonthOpts(this)" onmousedown="finMonthOpts(this)" onchange="if(this.value){mktPeriod=\'m:\'+this.value;openMarketing();}"><option value="">'+(String(mktPeriod).startsWith('m:')?'📅 '+mktPeriod.slice(2):'📅 Pilih bulan')+'</option></select></div>'
+    +'<select class="form-input" style="margin-bottom:10px" onchange="mktBr=this.value;mktRender()">'+[['all','Semua cabang']].concat(Object.keys(BRANCHES).map(b=>[b,BRANCHES[b]])).map(x=>'<option value="'+x[0]+'"'+(x[0]===mktBr?' selected':'')+'>'+x[1]+'</option>').join('')+'</select>'
+    +'<div class="period-row">'+[['ringkasan','Ringkasan'],['promo','🏷️ Promo'],['kol','🤳 KOL'],['ads','📣 Ads']].map(x=>'<button class="period-btn'+(mktTab===x[0]?' active':'')+'" onclick="mktTab=\''+x[0]+'\';openMarketing()">'+x[1]+'</button>').join('')+'</div>';
+  await mktLoad();
+}
 function mktCan(){ return !!currentUser && currentUser.role==='master'; }
 function mktOpen(h){ document.getElementById('mkt-modal-body').innerHTML=h; document.getElementById('mkt-modal').classList.add('open'); }
 function mktClose(){ document.getElementById('mkt-modal').classList.remove('open'); }
 function mktMsg(t,ok){ const m=document.getElementById('mkt-msg'); if(m){ m.textContent=t; m.className='price-save-status '+(ok?'ok':'err'); } }
 function mktNum(v){ if(v==null||String(v).trim()==='') return null; const c=String(v).replace(/[^\d,.-]/g,'').replace(/\./g,'').replace(',','.'); if(!/\d/.test(c)) return NaN; const n=Number(c); return isNaN(n)?NaN:n; }
 function mktEsc(v){ return v==null?'':finEsc(String(v)); }
-function mktSum(from,to,methods){ let t=0,n=0; Object.keys(mktData.sales).forEach(d=>{ if(d<from||d>to) return; const day=mktData.sales[d]; Object.keys(day).forEach(m=>{ if(!methods||methods.includes(m)){ t+=day[m].t; n+=day[m].n; } }); }); return {t,n}; }
-function mktEffect(start,end,methods){
+function mktSum(from,to,methods,brs){ let t=0,n=0; Object.keys(mktData.sales).forEach(d=>{ if(d<from||d>to) return; mktData.sales[d].forEach(x=>{ if((!methods||methods.includes(x.m))&&(!brs||!brs.length||brs.includes(x.b))){ t+=x.t; n+=x.n; } }); }); return {t,n}; }
+function mktEffect(start,end,methods,brs){
   const today=finTodayWIB(); if(!start||start>today) return '<span class="pm2-sub">belum mulai</span>';
   const e=(end&&end<today)?end:today, days=Math.round((new Date(e)-new Date(start))/864e5)+1;
-  const now=mktSum(start,e,methods), before=mktSum(finAddDays(start,-days),finAddDays(start,-1),methods);
+  const now=mktSum(start,e,methods,brs), before=mktSum(finAddDays(start,-days),finAddDays(start,-1),methods,brs);
   const pct=before.t>0?Math.round((now.t-before.t)/before.t*100):null;
   return '<div class="pm2-sub">'+days+' hari: <b>'+fmtRp(now.t)+'</b> ('+now.n+' trx) vs '+days+' hari sebelumnya '+fmtRp(before.t)+' ('+before.n+' trx)'
     +(pct==null?'':' · <b style="color:'+(pct>=0?'#1a7f37':'#c0392b')+'">'+(pct>=0?'▲ +':'▼ ')+pct+'%</b>')+'</div>';
 }
 async function mktLoad(){
-  const box=document.getElementById('fin-tab-marketing'); if(!box) return;
+  const box=document.getElementById('mkt-body'); if(!box) return;
   if(!mktCan()){ box.innerHTML='<div class="empty">Khusus Super Admin</div>'; return; }
   box.innerHTML='<div class="loading"><div class="spinner"></div>Memuat...</div>';
   const [p,k,a]=await Promise.all([ sb.from('mkt_promos').select('*').order('start_date',{ascending:false}), sb.from('mkt_kols').select('*').order('created_at',{ascending:false}), sb.from('mkt_ads').select('*').order('start_date',{ascending:false}) ]);
   const err=p.error||k.error||a.error; if(err){ box.innerHTML='<div class="empty">Gagal memuat: '+finEsc(err.message)+'</div>'; return; }
   mktData.promos=p.data||[]; mktData.kols=k.data||[]; mktData.ads=a.data||[];
-  const {from}=finRange(), dates=[from].concat(mktData.promos.map(x=>x.start_date),mktData.ads.map(x=>x.start_date),mktData.kols.map(x=>x.post_date).filter(Boolean)).sort();
+  const {from}=mktRange(), dates=[from].concat(mktData.promos.map(x=>x.start_date),mktData.ads.map(x=>x.start_date),mktData.kols.map(x=>x.post_date).filter(Boolean)).sort();
   const sf=finAddDays(dates[0],-62), s=await sb.rpc('mkt_sales',{p_from:sf,p_to:finTodayWIB()});
-  mktData.sales={}; (s.data||[]).forEach(r=>{ (mktData.sales[r.d]=mktData.sales[r.d]||{})[r.method]={t:Number(r.total),n:r.trx}; });
+  mktData.sales={}; (s.data||[]).forEach(r=>{ (mktData.sales[r.d]=mktData.sales[r.d]||[]).push({b:r.branch_id,m:r.method,t:Number(r.total),n:r.trx}); });
   mktRender();
 }
 function mktInRange(d,from,to){ return d && d>=from && d<=to; }
 function mktRender(){
-  const {from,to}=finRange(), D=mktData;
+  const {from,to}=mktRange(), D={promos:mktData.promos.filter(x=>mktBrMatch(x.branches)),kols:mktData.kols.filter(x=>mktBrMatch(x.branches)),ads:mktData.ads.filter(x=>mktBrMatch(x.branches))}, BR=mktBr==='all'?null:[mktBr];
   const adsC=D.ads.filter(x=>mktInRange(x.start_date,from,to)).reduce((s,x)=>s+Number(x.spend||0),0);
   const kolC=D.kols.filter(x=>x.status!=='batal'&&mktInRange(x.post_date||String(x.created_at).slice(0,10),from,to)).reduce((s,x)=>s+Number(x.fee||0)+Number(x.product_value||0),0);
   const proC=D.promos.filter(x=>mktInRange(x.start_date,from,to)).reduce((s,x)=>s+Number(x.cost||0),0);
   const card=(t,v,sub)=>'<div class="fin-card" style="cursor:default"><small>'+t+'</small><b>'+v+'</b>'+(sub?'<span>'+sub+'</span>':'')+'</div>';
-  let h='<div class="fin-note" style="margin:0 0 8px">Periode: '+finLabel(from)+' – '+finLabel(to)+' (ikut pilihan periode di atas). Hanya Super Admin yang bisa lihat.</div>'
-    +'<div class="pd-sec">Biaya marketing</div><div class="fin-grid">'+card('Ads',fmtRp(adsC))+card('KOL',fmtRp(kolC),'fee + produk')+card('Promo',fmtRp(proC),'subsidi/diskon')+card('Total',fmtRp(adsC+kolC+proC))+'</div>'
-    +'<div class="pd-sec">Penjualan per channel</div><div class="fin-grid">'+Object.keys(MKT_PLATFORMS).filter(k=>MKT_PLATFORMS[k]).map(k=>{ const r=mktSum(from,to,MKT_PLATFORMS[k]); return card(k,fmtRp(r.t),r.n+' trx'); }).join('')+'</div>';
+  const T=mktTab; let h='<div class="fin-note" style="margin:0 0 8px">'+finLabel(from)+' – '+finLabel(to)+' · '+(mktBr==='all'?'semua cabang':BRANCHES[mktBr])+'</div>';
+  if (T==='ringkasan') h+='<div class="pd-sec">Biaya marketing</div><div class="fin-grid">'+card('Ads',fmtRp(adsC))+card('KOL',fmtRp(kolC),'fee + produk')+card('Promo',fmtRp(proC),'subsidi/diskon')+card('Total',fmtRp(adsC+kolC+proC))+'</div>'
+    +'<div class="pd-sec">Penjualan per channel</div><div class="fin-grid">'+Object.keys(MKT_PLATFORMS).filter(k=>MKT_PLATFORMS[k]).map(k=>{ const r=mktSum(from,to,MKT_PLATFORMS[k],BR); return card(k,fmtRp(r.t),r.n+' trx'); }).join('')+'</div>';
   // promo
-  h+='<div class="pd-sec" style="display:flex;justify-content:space-between;align-items:center">🏷️ Promo per platform <button class="mini-btn" onclick="mktPromoForm()">+ Promo</button></div>';
+  if (T==='promo') { h+='<div class="pd-sec" style="display:flex;justify-content:space-between;align-items:center">🏷️ Promo per platform <button class="mini-btn" onclick="mktPromoForm()">+ Promo</button></div>';
   h+=D.promos.length?D.promos.map(x=>{ const m=MKT_PLATFORMS[x.platform]; const disc=x.discount_value?(x.discount_type==='persen'?x.discount_value+'%':fmtRp(x.discount_value)):'';
-    return '<div class="bhn-row" onclick="mktPromoForm('+x.id+')"><div class="bhn-main"><div class="bhn-name">'+mktEsc(x.name)+'</div><div class="bhn-sub">'+mktEsc(x.platform)+' · '+finLabel(x.start_date)+(x.end_date?' – '+finLabel(x.end_date):' – sekarang')+(disc?' · diskon '+disc:'')+(Number(x.cost)?' · biaya '+fmtRp(x.cost):'')+'</div>'+(m?mktEffect(x.start_date,x.end_date,m):'<div class="pm2-sub">platform ini belum tercatat di POS</div>')+'</div></div>'; }).join(''):'<div class="empty">Belum ada promo</div>';
+    return '<div class="bhn-row" onclick="mktPromoForm('+x.id+')"><div class="bhn-main"><div class="bhn-name">'+mktEsc(x.name)+'</div><div class="bhn-sub">'+mktEsc(x.platform)+' · '+mktBrLabel(x.branches)+' · '+finLabel(x.start_date)+(x.end_date?' – '+finLabel(x.end_date):' – sekarang')+(disc?' · diskon '+disc:'')+(Number(x.cost)?' · biaya '+fmtRp(x.cost):'')+'</div>'+(m?mktEffect(x.start_date,x.end_date,m,BR||x.branches):'<div class="pm2-sub">platform ini belum tercatat di POS</div>')+'</div></div>'; }).join(''):'<div class="empty">Belum ada promo</div>'; }
   // KOL
-  h+='<div class="pd-sec" style="display:flex;justify-content:space-between;align-items:center">🤳 KOL / endorsement <button class="mini-btn" onclick="mktKolForm()">+ KOL</button></div>';
+  if (T==='kol') { h+='<div class="pd-sec" style="display:flex;justify-content:space-between;align-items:center">🤳 KOL / endorsement <button class="mini-btn" onclick="mktKolForm()">+ KOL</button></div>';
   h+=D.kols.length?D.kols.map(x=>{ const cost=Number(x.fee||0)+Number(x.product_value||0);
-    return '<div class="bhn-row" onclick="mktKolForm('+x.id+')"><div class="bhn-main"><div class="bhn-name">'+mktEsc(x.name)+(x.handle?' <small>'+mktEsc(x.handle)+'</small>':'')+'</div><div class="bhn-sub">'+(MKT_KOL_STATUS[x.status]||x.status)+(x.platform?' · '+mktEsc(x.platform):'')+(x.followers?' · '+Number(x.followers).toLocaleString('id-ID')+' followers':'')+(cost?' · '+fmtRp(cost)+(x.deal_type==='barter'?' (barter)':''):'')+(x.post_date?' · posting '+finLabel(x.post_date):'')+(x.views?' · '+Number(x.views).toLocaleString('id-ID')+' views':'')+'</div>'
-      +(x.post_date&&x.status!=='batal'?mktEffect(x.post_date,finAddDays(x.post_date,6),null):'')+'</div>'+(x.link?'<div class="bhn-right"><a class="mini-btn" href="'+mktEsc(x.link)+'" target="_blank" onclick="event.stopPropagation()">🔗</a></div>':'')+'</div>'; }).join(''):'<div class="empty">Belum ada KOL</div>';
+    return '<div class="bhn-row" onclick="mktKolForm('+x.id+')"><div class="bhn-main"><div class="bhn-name">'+mktEsc(x.name)+(x.handle?' <small>'+mktEsc(x.handle)+'</small>':'')+'</div><div class="bhn-sub">'+(MKT_KOL_STATUS[x.status]||x.status)+' · '+mktBrLabel(x.branches)+(x.platform?' · '+mktEsc(x.platform):'')+(x.followers?' · '+Number(x.followers).toLocaleString('id-ID')+' followers':'')+(cost?' · '+fmtRp(cost)+(x.deal_type==='barter'?' (barter)':''):'')+(x.post_date?' · posting '+finLabel(x.post_date):'')+(x.views?' · '+Number(x.views).toLocaleString('id-ID')+' views':'')+'</div>'
+      +(x.post_date&&x.status!=='batal'?mktEffect(x.post_date,finAddDays(x.post_date,6),null,BR||x.branches):'')+'</div>'+(x.link?'<div class="bhn-right"><a class="mini-btn" href="'+mktEsc(x.link)+'" target="_blank" onclick="event.stopPropagation()">🔗</a></div>':'')+'</div>'; }).join(''):'<div class="empty">Belum ada KOL</div>'; }
   // Ads
-  h+='<div class="pd-sec" style="display:flex;justify-content:space-between;align-items:center">📣 Biaya ads <button class="mini-btn" onclick="mktAdsForm()">+ Ads</button></div>';
-  h+=D.ads.length?D.ads.map(x=>'<div class="bhn-row" onclick="mktAdsForm('+x.id+')"><div class="bhn-main"><div class="bhn-name">'+mktEsc(x.name||x.platform)+'</div><div class="bhn-sub">'+mktEsc(x.platform)+' · '+finLabel(x.start_date)+(x.end_date?' – '+finLabel(x.end_date):'')+' · '+fmtRp(x.spend)+(x.reach?' · reach '+Number(x.reach).toLocaleString('id-ID'):'')+(x.clicks?' · '+Number(x.clicks).toLocaleString('id-ID')+' klik':'')+'</div>'+mktEffect(x.start_date,x.end_date,null)+'</div></div>').join(''):'<div class="empty">Belum ada ads</div>';
-  h+='<div class="fin-note" style="margin-top:10px">Efek = penjualan selama promo/ads (atau 7 hari setelah KOL posting) dibanding periode yang sama panjang sebelumnya. Promo dihitung dari channel-nya saja, KOL & ads dari semua penjualan. Ini perkiraan kasar, karena hari libur & cuaca juga ngaruh.</div>';
-  document.getElementById('fin-tab-marketing').innerHTML=h;
+  if (T==='ads') { h+='<div class="pd-sec" style="display:flex;justify-content:space-between;align-items:center">📣 Biaya ads <button class="mini-btn" onclick="mktAdsForm()">+ Ads</button></div>';
+  h+=D.ads.length?D.ads.map(x=>'<div class="bhn-row" onclick="mktAdsForm('+x.id+')"><div class="bhn-main"><div class="bhn-name">'+mktEsc(x.name||x.platform)+'</div><div class="bhn-sub">'+mktEsc(x.platform)+' · '+mktBrLabel(x.branches)+' · '+finLabel(x.start_date)+(x.end_date?' – '+finLabel(x.end_date):'')+' · '+fmtRp(x.spend)+(x.reach?' · reach '+Number(x.reach).toLocaleString('id-ID'):'')+(x.clicks?' · '+Number(x.clicks).toLocaleString('id-ID')+' klik':'')+'</div>'+mktEffect(x.start_date,x.end_date,null,BR||x.branches)+'</div></div>').join(''):'<div class="empty">Belum ada ads</div>'; }
+  if (T!=='ringkasan') h+='<div class="fin-note" style="margin-top:10px">Efek = penjualan selama promo/ads (atau 7 hari setelah KOL posting) dibanding periode yang sama panjang sebelumnya. Promo dihitung dari channel-nya saja, KOL & ads dari semua penjualan. Ini perkiraan kasar, karena hari libur & cuaca juga ngaruh.</div>';
+  document.getElementById('mkt-body').innerHTML=h;
 }
 // ---------- form helpers ----------
 function mktF(lbl,html){ return '<label class="kor-lbl" style="margin-top:8px">'+lbl+'</label>'+html; }
 function mktIn(id,v,ph,type){ return '<input class="kor-input'+(type==='num'?' mono':'')+'" id="'+id+'" '+(type==='date'?'type="date"':type==='num'?'type="text" inputmode="numeric"':'type="text"')+' value="'+mktEsc(v)+'" placeholder="'+(ph||'')+'">'; }
 function mktSel(id,opts,v){ return '<select class="kor-input" id="'+id+'">'+opts.map(o=>{ const val=Array.isArray(o)?o[0]:o, l=Array.isArray(o)?o[1]:o; return '<option value="'+mktEsc(val)+'"'+(String(val)===String(v)?' selected':'')+'>'+mktEsc(l)+'</option>'; }).join('')+'</select>'; }
+function mktBrF(arr){ const all=!arr||!arr.length; return mktF('Berlaku di cabang','<div style="display:flex;gap:8px;flex-wrap:wrap">'+Object.keys(BRANCHES).map(b=>'<label class="br-chip'+(all||arr.includes(b)?' on':'')+'" style="cursor:pointer"><input type="checkbox" class="mk-br" value="'+b+'"'+(all||arr.includes(b)?' checked':'')+' onchange="this.parentNode.classList.toggle(\'on\',this.checked)" style="margin-right:4px">'+BRANCHES[b]+'</label>').join('')+'</div>'); }
+function mktBrV(){ return [...document.querySelectorAll('.mk-br:checked')].map(i=>i.value); }
 function mktV(id){ const e=document.getElementById(id); return e?e.value.trim():''; }
 function mktFoot(save,del){ return '<div id="mkt-msg" class="price-save-status" style="display:block;margin:8px 0"></div><div class="ta-actions"><button class="pp-close" style="margin-top:0;flex:1" onclick="mktClose()">Batal</button><button class="save-btn save-in" id="mkt-go" style="flex:2" onclick="'+save+'">💾 Simpan</button></div>'+(del?'<button class="del-btn" style="width:100%;margin-top:10px" onclick="'+del+'">🗑️ Hapus</button>':''); }
 async function mktSave(table,id,row){
@@ -7518,6 +7540,7 @@ function mktPromoForm(id){
   const x=mktData.promos.find(p=>p.id===id)||{platform:'GoFood',start_date:finTodayWIB(),discount_type:'persen'};
   mktOpen('<div class="modal-title">🏷️ '+(id?'Edit':'Tambah')+' promo</div>'
     +mktF('Platform',mktSel('mk-pl',Object.keys(MKT_PLATFORMS),x.platform))
+    +mktBrF(x.branches)
     +mktF('Nama promo',mktIn('mk-nm',x.name,'mis. Diskon 20% semua donat'))
     +'<div style="display:flex;gap:8px"><div style="flex:1">'+mktF('Mulai',mktIn('mk-sd',x.start_date,'','date'))+'</div><div style="flex:1">'+mktF('Selesai (kosong = masih jalan)',mktIn('mk-ed',x.end_date,'','date'))+'</div></div>'
     +'<div style="display:flex;gap:8px"><div style="flex:1">'+mktF('Diskon',mktSel('mk-dt',[['persen','%'],['rupiah','Rp']],x.discount_type))+'</div><div style="flex:1">'+mktF('Besar diskon',mktIn('mk-dv',x.discount_value,'20','num'))+'</div></div>'
@@ -7529,7 +7552,8 @@ function mktPromoSave(id){
   const nm=mktV('mk-nm'), sd=mktV('mk-sd'), ed=mktV('mk-ed');
   if(!nm) return mktMsg('Isi nama promo'); if(!sd) return mktMsg('Isi tanggal mulai'); if(ed&&ed<sd) return mktMsg('Tanggal selesai sebelum mulai');
   if(!mktNumOk(['mk-dv','mk-co'])) return;
-  mktSave('mkt_promos',id,{platform:mktV('mk-pl'),name:nm,start_date:sd,end_date:ed||null,discount_type:mktV('mk-dt'),discount_value:mktNum(mktV('mk-dv')),cost:mktNum(mktV('mk-co'))||0,note:mktV('mk-no')||null});
+  const brs=mktBrV(); if(!brs.length) return mktMsg('Pilih minimal 1 cabang');
+  mktSave('mkt_promos',id,{branches:brs.length>=Object.keys(BRANCHES).length?null:brs,platform:mktV('mk-pl'),name:nm,start_date:sd,end_date:ed||null,discount_type:mktV('mk-dt'),discount_value:mktNum(mktV('mk-dv')),cost:mktNum(mktV('mk-co'))||0,note:mktV('mk-no')||null});
 }
 // ---------- KOL ----------
 function mktKolForm(id){
@@ -7537,6 +7561,7 @@ function mktKolForm(id){
   mktOpen('<div class="modal-title">🤳 '+(id?'Edit':'Tambah')+' KOL</div>'
     +'<div style="display:flex;gap:8px"><div style="flex:1">'+mktF('Nama',mktIn('mk-nm',x.name,''))+'</div><div style="flex:1">'+mktF('Akun',mktIn('mk-hd',x.handle,'@akun'))+'</div></div>'
     +'<div style="display:flex;gap:8px"><div style="flex:1">'+mktF('Platform',mktSel('mk-pl',['Instagram','TikTok','YouTube','Lainnya'],x.platform))+'</div><div style="flex:1">'+mktF('Followers',mktIn('mk-fo',x.followers,'','num'))+'</div></div>'
+    +mktBrF(x.branches)
     +mktF('Status',mktSel('mk-st',Object.keys(MKT_KOL_STATUS).map(k=>[k,MKT_KOL_STATUS[k]]),x.status))
     +'<div style="display:flex;gap:8px"><div style="flex:1">'+mktF('Kerja sama',mktSel('mk-dl',[['paid','Bayar'],['barter','Barter produk'],['campur','Bayar + produk']],x.deal_type))+'</div><div style="flex:1">'+mktF('Tanggal posting',mktIn('mk-pd',x.post_date,'','date'))+'</div></div>'
     +'<div style="display:flex;gap:8px"><div style="flex:1">'+mktF('Fee (Rp)',mktIn('mk-fe',x.fee||'','0','num'))+'</div><div style="flex:1">'+mktF('Nilai produk (Rp)',mktIn('mk-pv',x.product_value||'','0','num'))+'</div></div>'
@@ -7551,13 +7576,15 @@ function mktKolSave(id){
   const st=mktV('mk-st'), pd=mktV('mk-pd');
   if((st==='posting'||st==='selesai')&&!pd) return mktMsg('Isi tanggal posting');
   const ln=mktV('mk-ln'); if(ln&&!/^https?:\/\//i.test(ln)) return mktMsg('Link harus diawali https://');
-  mktSave('mkt_kols',id,{name:nm,handle:mktV('mk-hd')||null,platform:mktV('mk-pl'),followers:mktNum(mktV('mk-fo')),status:st,deal_type:mktV('mk-dl'),post_date:pd||null,fee:mktNum(mktV('mk-fe'))||0,product_value:mktNum(mktV('mk-pv'))||0,link:ln||null,views:mktNum(mktV('mk-vw')),likes:mktNum(mktV('mk-lk')),note:mktV('mk-no')||null});
+  const brs=mktBrV(); if(!brs.length) return mktMsg('Pilih minimal 1 cabang');
+  mktSave('mkt_kols',id,{branches:brs.length>=Object.keys(BRANCHES).length?null:brs,name:nm,handle:mktV('mk-hd')||null,platform:mktV('mk-pl'),followers:mktNum(mktV('mk-fo')),status:st,deal_type:mktV('mk-dl'),post_date:pd||null,fee:mktNum(mktV('mk-fe'))||0,product_value:mktNum(mktV('mk-pv'))||0,link:ln||null,views:mktNum(mktV('mk-vw')),likes:mktNum(mktV('mk-lk')),note:mktV('mk-no')||null});
 }
 // ---------- Ads ----------
 function mktAdsForm(id){
   const x=mktData.ads.find(p=>p.id===id)||{platform:MKT_ADS_PLATFORMS[0],start_date:finTodayWIB()};
   mktOpen('<div class="modal-title">📣 '+(id?'Edit':'Tambah')+' biaya ads</div>'
     +mktF('Platform',mktSel('mk-pl',MKT_ADS_PLATFORMS,x.platform))
+    +mktBrF(x.branches)
     +mktF('Nama iklan (opsional)',mktIn('mk-nm',x.name,'mis. Boost post roti sobek'))
     +'<div style="display:flex;gap:8px"><div style="flex:1">'+mktF('Mulai',mktIn('mk-sd',x.start_date,'','date'))+'</div><div style="flex:1">'+mktF('Selesai',mktIn('mk-ed',x.end_date,'','date'))+'</div></div>'
     +mktF('Biaya terpakai (Rp)',mktIn('mk-sp',x.spend||'','','num'))
@@ -7570,7 +7597,8 @@ function mktAdsSave(id){
   if(!sd) return mktMsg('Isi tanggal mulai'); if(ed&&ed<sd) return mktMsg('Tanggal selesai sebelum mulai');
   if(sp==null||Number.isNaN(sp)||sp<0) return mktMsg('Isi biaya terpakai');
   if(!mktNumOk(['mk-rc','mk-cl'])) return;
-  mktSave('mkt_ads',id,{platform:mktV('mk-pl'),name:mktV('mk-nm')||null,start_date:sd,end_date:ed||null,spend:sp,reach:mktNum(mktV('mk-rc')),clicks:mktNum(mktV('mk-cl')),note:mktV('mk-no')||null});
+  const brs=mktBrV(); if(!brs.length) return mktMsg('Pilih minimal 1 cabang');
+  mktSave('mkt_ads',id,{branches:brs.length>=Object.keys(BRANCHES).length?null:brs,platform:mktV('mk-pl'),name:mktV('mk-nm')||null,start_date:sd,end_date:ed||null,spend:sp,reach:mktNum(mktV('mk-rc')),clicks:mktNum(mktV('mk-cl')),note:mktV('mk-no')||null});
 }
 </script>
 <script>
