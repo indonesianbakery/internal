@@ -383,7 +383,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12b</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12c</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -719,7 +719,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
   <div class="sheet">
     <button class="sheet-close" onclick="closeSheet('sheet-gf')">✕</button>
     <div class="sheet-title">🟢 Setting GoFood</div>
-    <div class="sheet-sub">Omzet GoFood = harga GoFood − promo − komisi (uang bersih dari Gojek)</div>
+    <div class="sheet-sub">Omzet = harga platform − promo − komisi (uang bersih yang masuk)</div>
     <label style="display:flex;align-items:center;gap:10px;font-weight:800;margin:8px 0 12px;"><input type="checkbox" id="gf-on" style="width:22px;height:22px;"> Promo aktif</label>
     <div class="form-row" style="display:flex;gap:8px;">
       <div style="flex:1.4;"><label class="form-lbl">Min. belanja (Rp)</label><input class="form-inp mono" id="gf-min" inputmode="numeric" oninput="fmtMoneyInp(this)" style="text-align:right;"></div>
@@ -727,7 +727,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
       <div style="flex:1.4;"><label class="form-lbl">Maks (Rp)</label><input class="form-inp mono" id="gf-max" inputmode="numeric" oninput="fmtMoneyInp(this)" placeholder="tanpa batas" style="text-align:right;"></div>
     </div>
     <div class="form-row" style="display:flex;gap:8px;">
-      <div style="flex:1;"><label class="form-lbl">Komisi GoFood (%)</label><input class="form-inp mono" id="gf-kom" inputmode="decimal" style="text-align:right;"></div>
+      <div style="flex:1;"><label class="form-lbl">Komisi / potongan (%)</label><input class="form-inp mono" id="gf-kom" inputmode="decimal" style="text-align:right;"></div>
       <div style="flex:1;"><label class="form-lbl">+ Biaya tetap / order (Rp)</label><input class="form-inp mono" id="gf-kfix" inputmode="numeric" oninput="fmtMoneyInp(this)" style="text-align:right;"></div>
     </div>
     <div style="font-size:12px;color:var(--text2);margin-bottom:8px;">Komisi dihitung dari harga setelah promo.</div>
@@ -1457,7 +1457,7 @@ function startEditTx(){
   (r.pos_transaction_items||[]).forEach(i=>{ orig[i.product_id]=(orig[i.product_id]||0)+i.qty; });
   txMode = { type:'edit', id:r.id, orig, pay:r.payment_method, cash:r.cash_received!=null?Number(r.cash_received):null, ts:new Date(r.created_at), cashier:r.cashier_name };
   cart = (r.pos_transaction_items||[]).map(i=>({ product_id:i.product_id, name:i.product_name, price:Number(i.unit_price), qty:i.qty, item_discount:Number(i.item_discount)||0, is_gift:!!i.is_gift, gift_reason:i.gift_reason }));
-  discountTotal = Math.max(0,(Number(r.discount_total)||0)-(Number(r.gofood_promo)||0)-(Number(r.gofood_commission)||0)-(Number(r.tiktok_fee)||0));
+  discountTotal = Math.max(0,(Number(r.discount_total)||0)-(Number(r.gofood_promo)||0)-(Number(r.gofood_commission)||0)-(Number(r.tiktok_promo)||0)-(Number(r.tiktok_fee)||0));
   channel = r.payment_method==='gofood' ? 'gofood' : r.payment_method==='tiktok' ? 'tiktok' : (r.price_list_id && priceLists.find(x=>x.id===r.price_list_id) ? 'pl:'+r.price_list_id : 'toko'); renderChannel();
   txMode.customer = r.customer_name || null;
   closeSheet('sheet-receipt');
@@ -1771,36 +1771,48 @@ function calcGrandTotal(){ const g = gfCalc(); return Math.max(calcSubtotal() - 
 // ===== GOFOOD: promo (on/off) + komisi -> omzet = uang bersih dari Gojek =====
 let gfCfg = null;
 async function loadGfCfg(){ try{ const { data } = await sb.from('gofood_settings').select('*').eq('branch_id', currentBranch).maybeSingle(); gfCfg = data||null; }catch(e){} }
+// pengaturan per platform (GoFood / TikTok Go) dari tabel gofood_settings
+function isPlat(){ return channel==='gofood' || channel==='tiktok'; }
+function pc(){
+  const c = gfCfg||{};
+  return channel==='tiktok'
+    ? { name:'TikTok Go', icon:'🎵', on:c.tiktok_promo_on, min:c.tiktok_promo_min, pct:c.tiktok_promo_pct, max:c.tiktok_promo_max, kp:c.tiktok_fee_pct, kf:c.tiktok_fee_fixed,
+        keys:{on:'tiktok_promo_on',min:'tiktok_promo_min',pct:'tiktok_promo_pct',max:'tiktok_promo_max',kp:'tiktok_fee_pct',kf:'tiktok_fee_fixed'} }
+    : { name:'GoFood', icon:'🟢', on:c.promo_on, min:c.promo_min, pct:c.promo_pct, max:c.promo_max, kp:c.commission_pct, kf:c.commission_fixed,
+        keys:{on:'promo_on',min:'promo_min',pct:'promo_pct',max:'promo_max',kp:'commission_pct',kf:'commission_fixed'} };
+}
 function gfCalc(){
-  if(channel!=='gofood' || !gfCfg) return { promo:0, komisi:0, cust: Math.max(calcSubtotal()-discountTotal,0) };
-  const base = Math.max(calcSubtotal() - discountTotal, 0);
+  if(!isPlat() || !gfCfg) return { promo:0, komisi:0, cust: Math.max(calcSubtotal()-discountTotal,0) };
+  const base = Math.max(calcSubtotal() - discountTotal, 0); const P = pc();
   let promo = 0;
-  if(gfCfg.promo_on && base >= Number(gfCfg.promo_min||0)){ promo = Math.round(base*Number(gfCfg.promo_pct||0)/100); if(gfCfg.promo_max!=null && Number(gfCfg.promo_max)>0) promo = Math.min(promo, Number(gfCfg.promo_max)); }
+  if(P.on && base >= Number(P.min||0)){ promo = Math.round(base*Number(P.pct||0)/100); if(P.max!=null && Number(P.max)>0) promo = Math.min(promo, Number(P.max)); }
   const cust = base - promo;
-  const kp = Number(gfCfg.commission_pct||0), kf = Number(gfCfg.commission_fixed||0);
+  const kp = Number(P.kp||0), kf = Number(P.kf||0);
   const komisi = cust>0 && (kp>0||kf>0) ? Math.round(cust*kp/100) + kf : 0;
   return { promo, komisi, cust };
 }
-function gfPromoText(){ if(!gfCfg) return '-'; return gfCfg.promo_on ? `min ${rp(gfCfg.promo_min)} · ${Number(gfCfg.promo_pct)}%${gfCfg.promo_max?' maks '+rp(gfCfg.promo_max):''}` : 'OFF'; }
+function gfPromoText(){ if(!gfCfg) return '-'; const P=pc(); return P.on ? `min ${rp(P.min)} · ${Number(P.pct)}%${P.max?' maks '+rp(P.max):''}` : 'OFF'; }
 function openGfSettings(){
   if(!gfCfg){ toast('Setting GoFood belum ada'); return; }
-  document.getElementById('gf-on').checked = !!gfCfg.promo_on;
-  document.getElementById('gf-min').value = Number(gfCfg.promo_min||0).toLocaleString('id-ID');
-  document.getElementById('gf-pct').value = Number(gfCfg.promo_pct||0);
-  document.getElementById('gf-max').value = gfCfg.promo_max!=null ? Number(gfCfg.promo_max).toLocaleString('id-ID') : '';
-  document.getElementById('gf-kom').value = Number(gfCfg.commission_pct||0);
-  document.getElementById('gf-kfix').value = Number(gfCfg.commission_fixed||0).toLocaleString('id-ID');
+  const P = pc(); document.querySelector('#sheet-gf .sheet-title').textContent = P.icon+' Setting '+P.name;
+  document.getElementById('gf-on').checked = !!P.on;
+  document.getElementById('gf-min').value = Number(P.min||0).toLocaleString('id-ID');
+  document.getElementById('gf-pct').value = Number(P.pct||0);
+  document.getElementById('gf-max').value = P.max!=null ? Number(P.max).toLocaleString('id-ID') : '';
+  document.getElementById('gf-kom').value = Number(P.kp||0);
+  document.getElementById('gf-kfix').value = Number(P.kf||0).toLocaleString('id-ID');
   const can = canManageTx(); ['gf-on','gf-min','gf-pct','gf-max','gf-kom','gf-kfix','btn-gf-save'].forEach(id=>document.getElementById(id).disabled = !can);
   document.getElementById('gf-note').textContent = can ? '' : 'Cuma manager/owner yang bisa ubah.';
   openSheet('sheet-gf');
 }
 async function saveGfSettings(){
-  const row = { promo_on: document.getElementById('gf-on').checked, promo_min: parseMoney(document.getElementById('gf-min').value||'0')||0,
-    promo_pct: parseFloat(document.getElementById('gf-pct').value)||0, promo_max: parseMoney(document.getElementById('gf-max').value||'')||null,
-    commission_pct: parseFloat(document.getElementById('gf-kom').value)||0, commission_fixed: parseMoney(document.getElementById('gf-kfix').value||'0')||0, updated_by: currentUser.nama, updated_at: new Date().toISOString() };
+  const K = pc().keys, row = { updated_by: currentUser.nama, updated_at: new Date().toISOString() };
+  row[K.on] = document.getElementById('gf-on').checked; row[K.min] = parseMoney(document.getElementById('gf-min').value||'0')||0;
+  row[K.pct] = parseFloat(document.getElementById('gf-pct').value)||0; row[K.max] = parseMoney(document.getElementById('gf-max').value||'')||null;
+  row[K.kp] = parseFloat(document.getElementById('gf-kom').value)||0; row[K.kf] = parseMoney(document.getElementById('gf-kfix').value||'0')||0;
   const { error } = await sb.from('gofood_settings').update(row).eq('branch_id', currentBranch);
   if(error){ toast('Gagal simpan: '+error.message); return; }
-  Object.assign(gfCfg, row); closeSheet('sheet-gf'); renderCartSheet(); updateCartBar(); toast('✅ Setting GoFood disimpan');
+  Object.assign(gfCfg, row); closeSheet('sheet-gf'); renderCartSheet(); updateCartBar(); toast('✅ Setting '+pc().name+' disimpan');
 }
 
 function openCart(){
@@ -1831,11 +1843,10 @@ function renderCartSheet(){
   document.getElementById('cart-summary').innerHTML = `
     <div class="cs-row"><span>Subtotal (${cart.reduce((t,c)=>t+c.qty,0)} item)</span><span class="mono">${rp(sub)}</span></div>
     ${discountTotal>0?`<div class="cs-row"><span>Diskon Total</span><span class="mono">-${rp(discountTotal)}</span></div>`:''}
-    ${channel==='gofood'&&gfCfg?(()=>{ const g=gfCalc(); return `<div class="cs-row" style="cursor:pointer" onclick="openGfSettings()"><span>🟢 Promo GoFood <u style="font-size:11px">${gfPromoText()}</u></span><span class="mono">${g.promo?'-'+rp(g.promo):'-'}</span></div>
+    ${isPlat()&&gfCfg?(()=>{ const g=gfCalc(), P=pc(); return `<div class="cs-row" style="cursor:pointer" onclick="openGfSettings()"><span>${P.icon} Promo ${P.name} <u style="font-size:11px">${gfPromoText()}</u></span><span class="mono">${g.promo?'-'+rp(g.promo):'-'}</span></div>
       ${g.komisi>0?`<div class="cs-row" style="font-size:12px;color:var(--text2)"><span>Dibayar pelanggan</span><span class="mono">${rp(g.cust)}</span></div>`:''}
-      ${g.komisi>0?`<div class="cs-row" style="cursor:pointer" onclick="openGfSettings()"><span>Komisi GoFood ${Number(gfCfg.commission_pct)}%${Number(gfCfg.commission_fixed)>0?' + '+rp(gfCfg.commission_fixed):''}</span><span class="mono">-${rp(g.komisi)}</span></div>`:''}`; })():''}
-    ${channel==='tiktok'?`<div class="cs-row" style="font-size:12px;color:var(--text2)"><span>Potongan TikTok ${ttPct()}% (saat redeem)</span><span class="mono">-${rp(Math.round(grand*ttPct()/100))}</span></div><div class="cs-row" style="font-size:12px;color:var(--text2)"><span>Masuk ke kamu</span><span class="mono">${rp(grand-Math.round(grand*ttPct()/100))}</span></div>`:''}
-    <div class="cs-row total"><span>${channel==='gofood'&&gfCfg&&gfCalc().komisi>0?'Masuk (bersih)':'Total'}</span><span class="mono">${rp(grand)}</span></div>`;
+      ${g.komisi>0?`<div class="cs-row" style="cursor:pointer" onclick="openGfSettings()"><span>Komisi ${P.name} ${Number(P.kp)}%${Number(P.kf)>0?' + '+rp(P.kf):''}</span><span class="mono">-${rp(g.komisi)}</span></div>`:''}`; })():''}
+    <div class="cs-row total"><span>${isPlat()&&gfCfg&&gfCalc().komisi>0?'Masuk (bersih)':'Total'}</span><span class="mono">${rp(grand)}</span></div>`;
   document.getElementById('btn-checkout').disabled = !cart.length;
   const mp = document.getElementById('btn-make-po'); if(mp) mp.textContent = (typeof poEdit!=='undefined' && poEdit) ? '💾 Lanjut simpan pesanan #'+poEdit.id : '📝 Jadikan Pesanan';
   const co = document.getElementById('btn-checkout'); if(co) co.classList.toggle('hidden', typeof poEdit!=='undefined' && !!poEdit);
@@ -1986,11 +1997,11 @@ function syncSplitCash(){
 }
 // ===== REDEEM TIKTOK: omzet = harga − potongan TikTok (default 15%) =====
 function ttPct(){ return gfCfg && gfCfg.tiktok_fee_pct!=null ? Number(gfCfg.tiktok_fee_pct) : 15; }
-function ttFee(){ return payMethod==='tiktok' ? Math.round(calcGrandTotal()*ttPct()/100) : 0; }
+function ttFee(){ return 0; }
 function ttCalc(){
-  const tot = calcGrandTotal(), fee = Math.round(tot*ttPct()/100);
-  document.getElementById('tt-lbl').textContent = 'Potongan TikTok '+ttPct()+'% = '+rp(fee)+' · masuk ke kamu';
-  document.getElementById('tt-net').textContent = rp(tot-fee);
+  const g = gfCalc();
+  document.getElementById('tt-lbl').textContent = (g.promo?'Promo −'+rp(g.promo)+' · ':'')+'Potongan TikTok −'+rp(g.komisi)+' · masuk ke kamu';
+  document.getElementById('tt-net').textContent = rp(calcGrandTotal());
 }
 function payTarget(){ return payMethod==='split' ? splitCash() : calcGrandTotal(); }
 function calcInput(digit){
@@ -2270,7 +2281,7 @@ async function syncOffline(manual){
         const chg = e.cashReceived - e.cashBase;
         await sb.from('pos_transactions').update({ cash_in_notes: notesToObj(greedyNotes(e.cashReceived, null, null).notes), cash_out_notes: chg>0 ? notesToObj(changeNotes(chg)) : {} }).eq('id', id);
       }
-      if(e.gf) await sb.from('pos_transactions').update({ gofood_promo: e.gf.promo, gofood_commission: e.gf.komisi }).eq('id', id);
+      if(e.gf) await sb.from('pos_transactions').update(e.gf.plat==='tiktok' ? { tiktok_promo: e.gf.promo, tiktok_fee: e.gf.komisi, voucher_code: e.gf.code } : { gofood_promo: e.gf.promo, gofood_commission: e.gf.komisi }).eq('id', id);
       if(e.preorderId) await sb.from('pos_preorders').update({ status:'diambil', paid_tx_id: id, done_at: e.args.p_created_at, done_by: e.args.p_cashier_name }).eq('id', e.preorderId);
       e.done = true; ok++;
     }
@@ -2343,8 +2354,8 @@ async function _confirmPayment(){
     if(error && canQueue && (error._net || isNetErr(error))){
       if(!args.p_created_at) args.p_created_at = new Date().toISOString();
       const cashBase0 = isSplit ? splitCash() : total;
-      queueOffline({ gf: channel==='gofood' ? gfNow : null, preorderId: poPickup ? poPickup.id : null, args, payments: payLines, cashReceived, cashBase: cashBase0, hasCash: (payMethod==='cash' || (isSplit && cashBase0>0)) && cashReceived!=null });
-      lastReceiptData = { offline:true, token:null, payments: payLines, gfPromo: channel==='gofood'?gfNow.promo:0, gfKomisi: channel==='gofood'?gfNow.komisi:0, items:[...cart], subtotal:calcSubtotal(), discountTotal, grand:total, payMethod, cashReceived, change: cashReceived!=null?cashReceived-cashBase0:null, txId:'OFFLINE', ts:new Date(), customer: custName||null };
+      queueOffline({ gf: isPlat() ? Object.assign({ plat: channel, code: ttCode||null }, gfNow) : null, preorderId: poPickup ? poPickup.id : null, args, payments: payLines, cashReceived, cashBase: cashBase0, hasCash: (payMethod==='cash' || (isSplit && cashBase0>0)) && cashReceived!=null });
+      lastReceiptData = { offline:true, token:null, payments: payLines, plat: isPlat()?pc().name:null, gfPromo: isPlat()?gfNow.promo:0, gfKomisi: isPlat()?gfNow.komisi:0, items:[...cart], subtotal:calcSubtotal(), discountTotal, grand:total, payMethod, cashReceived, change: cashReceived!=null?cashReceived-cashBase0:null, txId:'OFFLINE', ts:new Date(), customer: custName||null };
       payRef = null; poPickup = null;
       closeSheet('sheet-payment'); showReceipt();
       cart = []; discountTotal = 0; updateCartBar();
@@ -2366,10 +2377,10 @@ async function _confirmPayment(){
       sb.from('pos_transactions').update({ cash_in_notes: inNotes, cash_out_notes: outNotes }).eq('id', data).then(()=>{});
       if(drawerEst){ Object.entries(inNotes).forEach(([v,q])=>drawerEst[v]=(drawerEst[v]||0)+q); Object.entries(outNotes).forEach(([v,q])=>drawerEst[v]=(drawerEst[v]||0)-q); }
     }
-    await sb.from('pos_transactions').update({ tiktok_fee: ttNow||null, voucher_code: ttCode||null, gofood_promo: channel==='gofood' ? gfNow.promo : null, gofood_commission: channel==='gofood' ? gfNow.komisi : null }).eq('id', (wasMode && wasMode.type==='edit') ? wasMode.id : data);
+    await sb.from('pos_transactions').update({ tiktok_promo: channel==='tiktok' ? gfNow.promo : null, tiktok_fee: channel==='tiktok' ? gfNow.komisi : null, voucher_code: ttCode||null, gofood_promo: channel==='gofood' ? gfNow.promo : null, gofood_commission: channel==='gofood' ? gfNow.komisi : null }).eq('id', (wasMode && wasMode.type==='edit') ? wasMode.id : data);
     if(poPickup && !wasMode){ await sb.from('pos_preorders').update({ status:'diambil', paid_tx_id: data, done_at: new Date().toISOString(), done_by: currentUser.nama }).eq('id', poPickup.id); poPickup = null; loadPoBadge(); }
     const { data: tkr } = await sb.from('pos_transactions').select('receipt_token').eq('id', data).maybeSingle();
-    lastReceiptData = { token: tkr ? tkr.receipt_token : null, payments: payLines, voucher: ttCode||null, gfPromo: channel==='gofood'?gfNow.promo:0, gfKomisi: channel==='gofood'?gfNow.komisi:0, items:[...cart], subtotal:calcSubtotal(), discountTotal, grand:total, payMethod, cashReceived, change: cashReceived!=null?cashReceived-(isSplit?splitCash():total):null, txId:data,
+    lastReceiptData = { token: tkr ? tkr.receipt_token : null, payments: payLines, voucher: ttCode||null, plat: isPlat()?pc().name:null, gfPromo: isPlat()?gfNow.promo:0, gfKomisi: isPlat()?gfNow.komisi:0, items:[...cart], subtotal:calcSubtotal(), discountTotal, grand:total, payMethod, cashReceived, change: cashReceived!=null?cashReceived-(isSplit?splitCash():total):null, txId:data,
       ts: wasMode ? wasMode.ts : new Date(), cashier: (wasMode && wasMode.cashier) || undefined, customer: custName || (wasMode && wasMode.customer) || null };
     closeSheet('sheet-payment');
     showReceipt();
@@ -2428,7 +2439,7 @@ function lihatStruk(id){
   if(!r) return;
   lastReceiptData = {
     items: (r.pos_transaction_items||[]).map(i=>({name:i.product_name, qty:i.qty, price:Number(i.unit_price), item_discount:Number(i.item_discount), is_gift:i.is_gift})),
-    subtotal: Number(r.subtotal), discountTotal: Number(r.discount_total)-(Number(r.gofood_promo)||0)-(Number(r.gofood_commission)||0)-(Number(r.tiktok_fee)||0), ttFee:Number(r.tiktok_fee)||0, voucher: r.voucher_code||null, gfPromo:Number(r.gofood_promo)||0, gfKomisi:Number(r.gofood_commission)||0, grand: Number(r.grand_total)+(Number(r.tiktok_fee)||0),
+    subtotal: Number(r.subtotal), discountTotal: Number(r.discount_total)-(Number(r.gofood_promo)||0)-(Number(r.gofood_commission)||0)-(Number(r.tiktok_promo)||0)-(Number(r.tiktok_fee)||0), plat: r.payment_method==='tiktok'?'TikTok Go':'GoFood', voucher: r.voucher_code||null, gfPromo:(Number(r.gofood_promo)||0)+(Number(r.tiktok_promo)||0), gfKomisi:(Number(r.gofood_commission)||0)+(Number(r.tiktok_fee)||0), grand: Number(r.grand_total),
     payMethod: r.payment_method, cashReceived: r.cash_received!=null?Number(r.cash_received):null,
     change: r.cash_change!=null?Number(r.cash_change):null,
     payments: r.payments || null, txId: r.id, ts: new Date(r.created_at), cashier: r.cashier_name, fromHistory: true, customer: r.customer_name || null, token: r.receipt_token || null
@@ -2456,8 +2467,8 @@ function showReceipt(){
   html += `<hr><div class="rc-row"><span>Subtotal</span><span>${rp(r.subtotal)}</span></div>`;
   if(r.discountTotal>0) html += `<div class="rc-row"><span>Diskon</span><span>-${rp(r.discountTotal)}</span></div>`;
   if(r.voucher) html += `<div class="rc-row"><span>Voucher TikTok</span><span>${r.voucher}</span></div>`;
-  if(r.gfPromo>0) html += `<div class="rc-row"><span>Promo GoFood</span><span>-${rp(r.gfPromo)}</span></div>`;
-  if(r.gfKomisi>0) html += `<div class="rc-row"><span>Komisi GoFood</span><span>-${rp(r.gfKomisi)}</span></div>`;
+  if(r.gfPromo>0) html += `<div class="rc-row"><span>Promo ${r.plat||'GoFood'}</span><span>-${rp(r.gfPromo)}</span></div>`;
+  if(r.gfKomisi>0) html += `<div class="rc-row"><span>Komisi ${r.plat||'GoFood'}</span><span>-${rp(r.gfKomisi)}</span></div>`;
   html += `<div class="rc-row rc-tot"><span>TOTAL</span><span>${rp(r.grand)}</span></div>`;
   if(r.payments && r.payments.length){
     r.payments.forEach(pp=>{ html += `<div class="rc-row"><span>Bayar ${PL[pp.method]||pp.method}${pp.name?' ('+pp.name+')':''}</span><span>${rp(pp.amount)}</span></div>`; });
