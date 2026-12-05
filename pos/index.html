@@ -743,6 +743,8 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
     <div class="sheet-sub">Salin jumlah (Q) per DEPT dari laporan X/Z. Stok gak berubah.</div>
     <div class="form-row"><label class="form-lbl">Tanggal & jam laporan</label><input class="form-inp" type="datetime-local" id="cr-ts"></div>
     <div id="cr-rows"></div>
+    <div id="cr-custom"></div>
+    <button class="sheet-btn ghost" style="margin:8px 0 0;padding:9px;" onclick="crAddCustom()">➕ Tambah custom (DEPT lain / harga bebas)</button>
     <div class="form-row" style="margin-top:8px;"><label class="form-lbl">NET di struk (buat cek, opsional)</label><input class="form-inp mono" id="cr-net" inputmode="numeric" placeholder="0" oninput="fmtMoneyInp(this);crCalc()" style="text-align:right;font-weight:800;"></div>
     <div class="change-box" id="cr-box"><div class="lbl" id="cr-lbl">Total</div><div class="val" id="cr-total">Rp0</div></div>
     <button class="sheet-btn primary" id="btn-cr-go" onclick="crToPayment()">Lanjut ke pembayaran</button>
@@ -1483,9 +1485,30 @@ function openCrSheet(){
   document.getElementById('cr-rows').innerHTML = CR_DEPTS.map(([c,n,pr],i)=>`<div style="display:grid;grid-template-columns:1fr 90px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
     <div><b class="mono" style="font-size:12px;color:var(--text2);">${c}</b> ${n} <span class="mono" style="font-size:12px;color:var(--text2);">· ${pr.toLocaleString('id-ID')}</span></div>
     <input class="form-inp mono" id="cr-q-${i}" inputmode="numeric" placeholder="0" oninput="this.value=this.value.replace(/\D/g,'');crCalc()" style="text-align:right;font-weight:800;padding:8px;"></div>`).join('');
+  crCustom = []; renderCrCustom();
   crCalc(); closeSheet('sheet-riwayat'); openSheet('sheet-cr');
 }
-function crItems(){ return CR_DEPTS.map(([c,n,pr],i)=>({ q: parseInt(document.getElementById('cr-q-'+i).value)||0, c, n, pr })).filter(x=>x.q>0); }
+// baris custom: kode DEPT + jumlah (Q) + total Rp, buat DEPT yang harganya bebas (misal D13)
+let crCustom = [];
+function crAddCustom(){ crCustom.push({ c:'D13', n:'', q:'', amt:'' }); renderCrCustom(); const el = document.getElementById('crc-c-'+(crCustom.length-1)); if(el) el.focus(); }
+function renderCrCustom(){
+  document.getElementById('cr-custom').innerHTML = crCustom.map((x,i)=>`<div style="display:grid;grid-template-columns:64px 1fr 60px 110px 30px;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--border);">
+    <input class="form-inp mono" id="crc-c-${i}" value="${x.c}" placeholder="D13" oninput="crCustom[${i}].c=this.value.toUpperCase().trim()" style="padding:8px;font-weight:800;">
+    <input class="form-inp" value="${x.n}" placeholder="Nama (opsional)" oninput="crCustom[${i}].n=this.value" style="padding:8px;">
+    <input class="form-inp mono" value="${x.q}" inputmode="numeric" placeholder="Q" oninput="this.value=this.value.replace(/\D/g,'');crCustom[${i}].q=this.value;crCalc()" style="padding:8px;text-align:right;font-weight:800;">
+    <input class="form-inp mono" value="${x.amt}" inputmode="numeric" placeholder="Total Rp" oninput="fmtMoneyInp(this);crCustom[${i}].amt=this.value;crCalc()" style="padding:8px;text-align:right;font-weight:800;">
+    <button class="ci-del" onclick="crCustom.splice(${i},1);renderCrCustom();crCalc()">✕</button></div>`).join('');
+}
+function crItems(){
+  const base = CR_DEPTS.map(([c,n,pr],i)=>({ q: parseInt(document.getElementById('cr-q-'+i).value)||0, c, n, pr })).filter(x=>x.q>0);
+  crCustom.forEach(x=>{
+    const q = parseInt(x.q)||0, amt = parseMoney(x.amt||'0')||0; if(!(amt>0)) return;
+    const qq = q>0 ? q : 1, name = (x.n||'').trim() || 'Custom';
+    if(amt % qq === 0) base.push({ q: qq, c: x.c||'CUSTOM', n: name, pr: amt/qq });
+    else base.push({ q: 1, c: x.c||'CUSTOM', n: name+' (×'+qq+')', pr: amt });
+  });
+  return base;
+}
 function crCalc(){
   const tot = crItems().reduce((t,x)=>t+x.q*x.pr,0), net = parseMoney(document.getElementById('cr-net').value||'0')||0;
   document.getElementById('cr-total').textContent = rp(tot);
