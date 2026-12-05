@@ -545,7 +545,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
       <label class="form-lbl">Nama di NOTA</label>
       <input class="form-inp" id="customer-name-inp" placeholder="misal: Shanum Cafe" autocomplete="off">
     </div>
-    <div class="form-row">
+    <div class="form-row" id="cust-email-row">
       <label class="form-lbl">Email customer (opsional, untuk kirim struk nanti)</label>
       <input class="form-inp" type="email" id="customer-email-inp" placeholder="nama@email.com">
     </div>
@@ -1968,6 +1968,9 @@ function openPayment(){
   document.getElementById('customer-name-inp').value = _cn;
   document.getElementById('customer-name-row').style.display = _cn ? '' : 'none';
   document.getElementById('pay-total-sub').textContent = 'Total: ' + rp(calcGrandTotal());
+  const crp = isCrPay();
+  document.getElementById('cust-email-row').style.display = crp ? 'none' : '';
+  if(crp){ document.getElementById('cash-block').classList.add('hidden'); document.getElementById('pay-total-sub').textContent = 'Total rekap: ' + rp(calcGrandTotal()) + ' · pilih cara bayarnya (gak perlu isi uang diterima)'; document.getElementById('btn-confirm-pay').disabled = false; }
   calcChange();
   if(txMode && txMode.type==='edit'){
     selectPayMethod(txMode.pay||'cash');
@@ -2009,10 +2012,12 @@ function splitEven(n){
   if(n<2) return;
   const lk = splitLines.filter(l=>l.locked);
   const tot = calcGrandTotal() - lk.reduce((t,l)=>t+l.amount,0), base = Math.floor(tot/n/100)*100;
-  splitLines = lk.concat(Array.from({length:n},(_,i)=>({ method: (splitLines[i]&&splitLines[i].method)||'cash', amount: i===n-1 ? tot-base*(n-1) : base, name: (splitLines[i]&&splitLines[i].name)||('Orang '+(i+1)) })));
+  splitLines = lk.concat(Array.from({length:n},(_,i)=>({ method: (splitLines[i]&&splitLines[i].method)||'cash', amount: i===n-1 ? tot-base*(n-1) : base, name: (splitLines[i]&&splitLines[i].name)||(isCrPay()?'':'Orang '+(i+1)) })));
   renderSplit(); syncSplitCash(); calcChange();
 }
+function isCrPay(){ return !!(txMode && txMode.cr); }
 function syncSplitCash(){
+  if(isCrPay()){ document.getElementById('cash-block').classList.add('hidden'); const n0=document.getElementById('split-cash-note'); if(n0) n0.textContent=''; return; }
   const isSplit = payMethod==='split', cash = splitCash();
   document.getElementById('cash-block').classList.toggle('hidden', !(payMethod==='cash' || (isSplit && cash>0)));
   const n = document.getElementById('split-cash-note');
@@ -2112,12 +2117,12 @@ function calcChange(){
   document.getElementById('change-val').textContent = rp(Math.abs(change));
   box.classList.toggle('neg', change<0);
   renderChangeNotes(change);
-  let dis = (payMethod==='cash' && change<0);
+  let dis = (payMethod==='cash' && change<0 && !isCrPay());
   if(payMethod==='split'){
     const rest = calcGrandTotal() - splitSum();
     const lbl = document.getElementById('split-rest-lbl'), val = document.getElementById('split-rest-val'), bx = document.getElementById('split-rest-box');
     lbl.textContent = rest===0 ? 'Pas ✅' : (rest>0 ? 'Sisa belum dibagi' : 'Kelebihan'); val.textContent = rp(Math.abs(rest)); bx.classList.toggle('neg', rest!==0);
-    dis = rest!==0 || splitLines.some(l=>!(Number(l.amount)>0)) || (splitCash()>0 && cashInputStr!=='' && change<0);
+    dis = rest!==0 || splitLines.some(l=>!(Number(l.amount)>0)) || (!isCrPay() && splitCash()>0 && cashInputStr!=='' && change<0);
   }
   document.getElementById('btn-confirm-pay').disabled = dis;
 }
@@ -2337,7 +2342,8 @@ async function _confirmPayment(){
   if(!txMode && !currentShift){ closeSheet('sheet-payment'); toast('Shift belum dibuka'); await loadShift(); return; }
   const total = calcGrandTotal();
   let cashReceived = null;
-  if(payMethod==='cash'){
+  if(payMethod==='cash' && isCrPay()) cashReceived = total;
+  else if(payMethod==='cash'){
     cashReceived = parseInt(cashInputStr)||0;
     if(cashReceived < total){ toast('Uang diterima kurang dari total'); return; }
   }
@@ -2346,7 +2352,7 @@ async function _confirmPayment(){
   if(isSplit){
     if(splitSum()!==total){ toast('Total split belum sama dengan total belanja'); return; }
     const cashPart = splitCash();
-    if(cashPart>0){ cashReceived = cashInputStr==='' ? cashPart : (parseInt(cashInputStr)||0); if(cashReceived < cashPart){ toast('Uang cash diterima kurang'); return; } }
+    if(cashPart>0){ cashReceived = (cashInputStr==='' || isCrPay()) ? cashPart : (parseInt(cashInputStr)||0); if(cashReceived < cashPart){ toast('Uang cash diterima kurang'); return; } }
   }
   btn.disabled = true; btn.textContent = 'Memproses...';
   try{
@@ -2393,7 +2399,7 @@ async function _confirmPayment(){
       if(r2.error) toast('Transaksi tersimpan, tapi rincian split gagal: '+r2.error.message);
     }
     const cashBase = isSplit ? splitCash() : total;
-    if((payMethod==='cash' || (isSplit && cashBase>0)) && cashReceived!=null && !(wasMode && wasMode.type==='edit')){
+    if((payMethod==='cash' || (isSplit && cashBase>0)) && cashReceived!=null && !(wasMode && (wasMode.type==='edit' || wasMode.cr))){
       const chg = cashReceived - cashBase;
       const inNotes = notesToObj(greedyNotes(cashReceived, null, null).notes);
       const outNotes = chg>0 ? notesToObj(changeNotes(chg)) : {};
