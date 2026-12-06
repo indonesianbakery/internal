@@ -383,7 +383,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12c</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12d</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -1337,6 +1337,12 @@ function setCat(c){
   renderProducts();
 }
 
+// habis pilih item lewat pencarian -> kosongkan search & siap ketik lagi
+function resetSearchAfterAdd(){
+  const i = document.getElementById('prod-search'); if(!i || !i.value) return;
+  i.value = ''; renderProducts();
+  setTimeout(()=>{ try{ i.focus({ preventScroll:true }); }catch(e){ i.focus(); } }, 50);
+}
 function clearSearch(){ const i=document.getElementById('prod-search'); i.value=''; renderProducts(); i.focus(); }
 function renderProducts(){
   const q = (document.getElementById('prod-search').value||'').toLowerCase().trim();
@@ -1759,6 +1765,7 @@ function vCommit(){
   });
   updateCartBar();
   closeSheet('sheet-variant');
+  resetSearchAfterAdd();
 }
 function pickVariant(id){ addToCart(id); closeSheet('sheet-variant'); }
 function addToCart(productId, n){
@@ -1773,7 +1780,7 @@ function addToCart(productId, n){
   const existing = cart.find(c=>c.product_id===productId && !c.is_gift && !c.addon && !c.has_addon);
   if(existing) existing.qty += n;
   else cart.push({ product_id:p.id, name:dispName(p), price:priceOf(p), qty:n, item_discount:0, is_gift:false, gift_reason:null });
-  updateCartBar();
+  updateCartBar(); resetSearchAfterAdd();
   if(!document.body.classList.contains('side-cart')) toast(`${p.name} ditambahkan${n>1?' ×'+n:''}`);
 }
 
