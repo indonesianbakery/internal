@@ -330,6 +330,10 @@ body.side-cart #sheet-cart .sheet-btn.ghost{padding:8px; margin:4px 0; font-size
 body.side-cart #sheet-cart .sc-more{display:grid; grid-template-columns:1fr 1fr; gap:0 6px;}
 body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 .qv{cursor:pointer; text-decoration:underline dotted; text-underline-offset:3px; min-width:28px; text-align:center;}
+.po-sug{position:absolute;left:0;right:0;top:100%;z-index:5;background:#fff;border:1.5px solid var(--border);border-radius:10px;box-shadow:0 8px 20px rgba(0,0,0,.12);max-height:220px;overflow-y:auto;}
+.po-sug div{padding:10px 12px;border-bottom:1px solid var(--border);cursor:pointer;font-size:14px;}
+.po-sug div:last-child{border-bottom:none;}
+.po-sug small{color:var(--text2);margin-left:6px;}
 </style>
 </head>
 <body>
@@ -383,7 +387,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12d</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12e</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -685,8 +689,8 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
     <button class="sheet-close" onclick="closeSheet('sheet-po-form')">✕</button>
     <div class="sheet-title">📝 Pesanan Baru</div>
     <div class="sheet-sub" id="po-form-sub"></div>
-    <div class="form-row"><label class="form-lbl">Nama pelanggan *</label><input class="form-inp" id="po-name" autocomplete="off"></div>
-    <div class="form-row"><label class="form-lbl">No. WA</label><input class="form-inp" id="po-phone" inputmode="tel" placeholder="08xx"></div>
+    <div class="form-row" style="position:relative;"><label class="form-lbl">Nama pelanggan * <span style="font-weight:600;color:var(--text2);font-size:11px;">(ketik buat cari di kontak)</span></label><input class="form-inp" id="po-name" autocomplete="off" oninput="poSug(this.value)" onfocus="poSug(this.value)" onblur="setTimeout(()=>poSugHide(),200)"><div id="po-sug" class="po-sug hidden"></div></div>
+    <div class="form-row" style="position:relative;"><label class="form-lbl">No. WA</label><input class="form-inp" id="po-phone" inputmode="tel" placeholder="08xx" autocomplete="off" oninput="poSug(this.value,true)" onblur="setTimeout(()=>poSugHide(),200)"><div id="po-sug2" class="po-sug hidden"></div></div>
     <div class="form-row" style="display:flex;gap:8px;">
       <div style="flex:1;"><label class="form-lbl">Tanggal ambil *</label><input class="form-inp" type="date" id="po-date"></div>
       <div style="flex:1;"><label class="form-lbl">Jam *</label><input class="form-inp" type="time" id="po-time" value="10:00"></div>
@@ -2172,7 +2176,7 @@ function openPoForm(){
     document.getElementById('po-date').value = tm; document.getElementById('po-date').min = todayJkt();
   }
   document.getElementById('po-form-sub').textContent = cart.reduce((t,c)=>t+c.qty,0)+' item · Total '+rp(calcGrandTotal());
-  poCalc(); closeSheet('sheet-cart'); openSheet('sheet-po-form');
+  poCalc(); closeSheet('sheet-cart'); openSheet('sheet-po-form'); if(!custList) loadCustomers();
 }
 function poCalc(){ const dp = parseMoney(document.getElementById('po-dp').value||'0')||0; const r = calcGrandTotal()-dp; document.getElementById('po-rest').textContent = r<0 ? 'DP kelebihan' : rp(r); }
 async function savePreorder(){
@@ -2189,6 +2193,7 @@ async function savePreorder(){
     items: cart.map(c=>({ product_id:c.product_id, name:c.name, qty:c.qty, price:c.price, item_discount:c.item_discount||0, is_gift:!!c.is_gift, gift_reason:c.gift_reason||null })),
     discount_total: discountTotal||0, total, dp, dp_method: dp>0 ? document.getElementById('po-dp-m').value : null,
     dp_shift_id: dp>0 ? (e && !dpChanged ? e.dp_shift_id : (currentShift ? currentShift.id : null)) : null, created_by: currentUser.nama };
+  try{ const cr = await sb.rpc('upsert_customer', { p_name: row.customer_name, p_phone: row.phone, p_branch: currentBranch, p_by: currentUser.nama }); if(!cr.error && cr.data) row.customer_id = cr.data; custList = null; }catch(_){}
   let data, error;
   if(e){
     delete row.created_by; delete row.branch_id;
@@ -2235,6 +2240,24 @@ async function renderPreorders(){
   }).join('');
 }
 let poEdit = null;
+// ===== KONTAK PELANGGAN (tabel customers, juga muncul di app internal) =====
+let custList = null;
+async function loadCustomers(){ try{ const { data } = await sb.from('customers').select('id,name,phone').order('last_order_at',{ascending:false,nullsFirst:false}).limit(1000); custList = data||[]; }catch(e){ custList = custList||[]; } }
+function poSugHide(){ ['po-sug','po-sug2'].forEach(id=>document.getElementById(id).classList.add('hidden')); }
+function poSug(q, byPhone){
+  const box = document.getElementById(byPhone?'po-sug2':'po-sug'); poSugHide();
+  q = String(q||'').toLowerCase().trim(); if(!custList || q.length<2){ return; }
+  const qd = q.replace(/\D/g,'');
+  const m = custList.filter(c=> byPhone ? (qd.length>=3 && String(c.phone||'').replace(/\D/g,'').includes(qd)) : (c.name||'').toLowerCase().includes(q) || (qd.length>=3 && String(c.phone||'').replace(/\D/g,'').includes(qd))).slice(0,8);
+  if(!m.length) return;
+  box.innerHTML = m.map(c=>`<div onmousedown="event.preventDefault();poPick(${c.id})">👤 ${c.name}${c.phone?'<small>'+c.phone+'</small>':''}</div>`).join('');
+  box.classList.remove('hidden');
+}
+function poPick(id){
+  const c = (custList||[]).find(x=>x.id===id); if(!c) return;
+  document.getElementById('po-name').value = c.name; document.getElementById('po-phone').value = c.phone||'';
+  poSugHide();
+}
 function editPreorder(id){
   const r = poRows.find(x=>x.id===id); if(!r) return;
   if(txMode){ toast('Selesaikan mode edit/manual dulu'); return; }
