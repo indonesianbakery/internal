@@ -2180,7 +2180,7 @@ async function loadCategories() {
 }
 let branchPrices = {}; // { product_id: {melur:x, delima:y} }
 async function loadProducts() {
-  const { data, error } = await sb.from('products').select('id,name,category_id,is_active,cost_price,shelf_life_days,hpp').order('sort_order');
+  const { data, error } = await sb.from('products').select('id,name,category_id,is_active,cost_price,shelf_life_days,hpp,member_stamp').order('sort_order');
   if (!error&&data) products = data;
   const { data: bp } = await sb.from('product_branch_prices').select('*');
   branchPrices = {};
@@ -5195,6 +5195,8 @@ function pmRowsHtml(cp,isMaster,filter){
 function closeProdDetail(){ document.getElementById('pm-detail-modal').classList.remove('open'); pmDetailId=null; pmParentKey=null; renderProdManageList(); }
 function refreshPmDetail(){ if(pmParentKey!==null) renderParentDetail(); else if(pmDetailId!==null) renderProdDetail(); }
 function openProdDetail(id){ pmDetailId=id; pmParentKey=null; document.getElementById('pm-detail-modal').classList.add('open'); renderProdDetail(); }
+function openMemberPage(){ location.href='member/'; }
+async function pdStamp(id,on){ const { error } = await sb.from('products').update({member_stamp:on}).eq('id',id); if(error) return alert('Gagal: '+error.message); const p=products.find(x=>x.id===id); if(p) p.member_stamp=on; }
 function renderProdDetail(){
   const p = products.find(x=>x.id===pmDetailId); if(!p){ closeProdDetail(); return; }
   const isMaster = currentUser.role==='master', np = nameParts(p.name);
@@ -5216,6 +5218,7 @@ function renderProdDetail(){
     +(p.hpp!=null?'<div class="fin-note" style="margin:4px 0 0">Modal terakhir '+fmtRp(Math.round(Number(p.hpp)))+'/pcs'+(p.cost_price>0?' · margin '+Math.round((p.cost_price-p.hpp)/p.cost_price*100)+'%':'')+'</div>':'')
     +'<label class="bp-toggle"><input type="checkbox" '+(bpOn?'checked ':'')+'onchange="toggleBranchPrice('+p.id+',this.checked).then(refreshPmDetail)"> Harga beda per cabang</label>'+(bpOn?branchPriceBox(p):'')
     +(EXPIRY_ON?'<div class="pd-sec">Lama simpan</div><div class="pd-row"><input class="kor-input mono" type="number" min="1" max="30" value="'+(p.shelf_life_days||2)+'" style="width:90px" onchange="updateShelfLife('+p.id+',this.value,this)"><span class="pm-pcs">hari</span><span class="price-save-status" id="shelf-status-'+p.id+'"></span></div>':'')
+    +'<div class="pd-sec">Kartu stempel member</div><label class="bp-toggle"><input type="checkbox" '+(p.member_stamp?'checked ':'')+'onchange="pdStamp('+p.id+',this.checked)"> ⭐ Dihitung untuk stamp (tiap Rp25.000 = 1 stamp)</label>'
     +'<div class="pd-sec">Dijual di cabang</div><div class="pd-row" style="gap:8px">'+Object.keys(BRANCHES).map(b=>{ const on=!(branchOff[b]&&branchOff[b].has(p.id)); return '<button class="br-chip'+(on?' on':'')+'" onclick="pdBranch(\''+b+'\','+(!on)+')">'+finEsc(BRANCHES[b])+(on?' ✓':' ✗')+'</button>'; }).join('')+'</div>'
     +'<div class="pm2-sub" style="margin-top:4px">✗ = produk ini tidak muncul di Beranda, Catat Stok, dan laporan cabang itu. Riwayat stoknya tetap aman.</div>'
     +'<div class="pd-sec">Status</div><div class="pd-row"><button class="'+(p.is_active===false?'mini-btn':'del-btn')+'" onclick="pdToggle()">'+(p.is_active===false?'Aktifkan':'Nonaktifkan')+'</button><button class="del-btn" onclick="pdDelete()">🗑️ Hapus</button></div>'
@@ -6131,7 +6134,8 @@ const SB_NAV = [
   {scr:'dashboard', ic:'📊', label:'Dashboard', roles:['master','manager']},
   {scr:'keuangan', ic:'🧾', label:'Penjualan & Keuangan', roles:['master','manager'], fn:'openKeuangan'},
   {scr:'marketing', ic:'🎯', label:'Marketing', roles:['master'], fn:'openMarketing'},
-  {scr:'kontak', ic:'📇', label:'Kontak Pelanggan', roles:['master','manager'], fn:'openKontak'},
+  {scr:'kontak', ic:'📇', label:'Kontak Pelanggan', roles:['master'], fn:'openKontak'},
+  {scr:'member', ic:'🎟️', label:'Member & Voucher', roles:['master'], fn:'openMemberPage'},
   {scr:'bahan', ic:'🧂', label:'Stok Bahan', roles:['master','manager'], fn:'openBahan'},
   {scr:'masuk', ic:'📥', label:'Barang Masuk', roles:['master','manager'], fn:'openMasuk'},
   {scr:'shelf', ic:'🏷️', label:'Kedaluwarsa', roles:['master','manager','karyawan'], fn:'openShelfReport'},
