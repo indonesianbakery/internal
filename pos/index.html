@@ -548,7 +548,8 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
     <div class="form-row" id="mb-row" style="margin-top:14px;">
       <label class="form-lbl">👤 Member (kartu stempel)</label>
       <div id="mb-pick" style="display:flex;gap:6px;">
-        <input class="form-inp" id="mb-inp" inputmode="numeric" placeholder="4 angka terakhir HP / scan" autocomplete="off" oninput="mbInput(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();mbInput(this.value,true)}">
+        <input class="form-inp" id="mb-inp" inputmode="numeric" maxlength="12" placeholder="4 angka terakhir HP" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();mbSearch()}">
+        <button type="button" class="sheet-btn primary" style="width:auto;margin:0;padding:0 14px;" onclick="mbSearch()">Cari</button>
         <button type="button" class="sheet-btn" style="width:auto;margin:0;padding:0 14px;" onclick="mbScan()">📷</button>
       </div>
       <div id="mb-res"></div>
@@ -1809,7 +1810,7 @@ function updateCartBar(){
 function calcSubtotal(){
   return cart.reduce((s,c)=> c.is_gift ? s : s + (c.price*c.qty - c.item_discount), 0);
 }
-function calcGrandTotal(){ const g = gfCalc(); return Math.max(calcSubtotal() - discountTotal - g.promo - g.komisi, 0); }
+function calcGrandTotal(){ const g = gfCalc(); return Math.max(calcSubtotal() - discountTotal - (typeof mbDiscAmt==='function'?mbDiscAmt():0) - g.promo - g.komisi, 0); }
 // ===== GOFOOD: promo (on/off) + komisi -> omzet = uang bersih dari Gojek =====
 let gfCfg = null;
 async function loadGfCfg(){ try{ const { data } = await sb.from('gofood_settings').select('*').eq('branch_id', currentBranch).maybeSingle(); gfCfg = data||null; }catch(e){} }
@@ -1988,7 +1989,7 @@ function openPayment(){
   document.getElementById('customer-name-row').style.display = _cn ? '' : 'none';
   document.getElementById('pay-total-sub').textContent = 'Total: ' + rp(calcGrandTotal());
   const crp = isCrPay();
-  document.getElementById('mb-row').style.display = (txMode || crp) ? 'none' : ''; mbRender();
+  if(txMode || crp || channel!=='toko') posMember=null, mbCps=new Set(); document.getElementById('mb-row').style.display = (txMode || crp || channel!=='toko') ? 'none' : ''; mbRender();
   document.getElementById('cust-email-row').style.display = crp ? 'none' : '';
   if(crp){ document.getElementById('cash-block').classList.add('hidden'); document.getElementById('pay-total-sub').textContent = 'Total rekap: ' + rp(calcGrandTotal()) + ' · pilih cara bayarnya (gak perlu isi uang diterima)'; document.getElementById('btn-confirm-pay').disabled = false; }
   calcChange();
@@ -2400,14 +2401,16 @@ async function _confirmPayment(){
       unit_price: c.price, item_discount: c.item_discount, is_gift: c.is_gift, gift_reason: c.gift_reason
     }));
     const custName = (document.getElementById('customer-name-inp').value||'').trim();
+    const mbD = (typeof mbDiscAmt==='function') ? mbDiscAmt() : 0;
+    if(mbD>0 && !navigator.onLine){ toast('Pakai voucher member butuh internet'); btn.disabled=false; btn.textContent='Konfirmasi Bayar'; return; }
     const gfNow = gfCalc(); const ttNow = ttFee(); const ttCode = payMethod==='tiktok' ? (document.getElementById('tt-code').value||'').trim() : '';
     let rpcName = 'create_pos_transaction', args;
     if(txMode && txMode.type==='edit'){
       rpcName = 'update_pos_transaction';
-      args = { p_tx_id: txMode.id, p_editor: currentUser.nama, p_payment_method: payMethod, p_items: items, p_discount_total: discountTotal + gfNow.promo + gfNow.komisi + ttNow, p_cash_received: cashReceived };
+      args = { p_tx_id: txMode.id, p_editor: currentUser.nama, p_payment_method: payMethod, p_items: items, p_discount_total: discountTotal + mbD + gfNow.promo + gfNow.komisi + ttNow, p_cash_received: cashReceived };
     } else {
       args = { p_branch_id: currentBranch, p_cashier_name: currentUser.nama, p_payment_method: payMethod,
-        p_items: items, p_discount_total: discountTotal + gfNow.promo + gfNow.komisi + ttNow, p_cash_received: cashReceived,
+        p_items: items, p_discount_total: discountTotal + mbD + gfNow.promo + gfNow.komisi + ttNow, p_cash_received: cashReceived,
         p_shift_id: (txMode && txMode.type==='manual') ? null : currentShift.id };
       if(txMode && txMode.type==='manual') args.p_created_at = txMode.ts.toISOString();
       if(!payRef) payRef = newPayRef();
@@ -2423,7 +2426,7 @@ async function _confirmPayment(){
       if(!args.p_created_at) args.p_created_at = new Date().toISOString();
       const cashBase0 = isSplit ? splitCash() : total;
       queueOffline({ gf: isPlat() ? Object.assign({ plat: channel, code: ttCode||null }, gfNow) : null, preorderId: poPickup ? poPickup.id : null, args, payments: payLines, cashReceived, cashBase: cashBase0, hasCash: (payMethod==='cash' || (isSplit && cashBase0>0)) && cashReceived!=null });
-      lastReceiptData = { offline:true, token:null, payments: payLines, plat: isPlat()?pc().name:null, gfPromo: isPlat()?gfNow.promo:0, gfKomisi: isPlat()?gfNow.komisi:0, items:[...cart], subtotal:calcSubtotal(), discountTotal, grand:total, payMethod, cashReceived, change: cashReceived!=null?cashReceived-cashBase0:null, txId:'OFFLINE', ts:new Date(), customer: custName||null };
+      lastReceiptData = { offline:true, token:null, payments: payLines, plat: isPlat()?pc().name:null, gfPromo: isPlat()?gfNow.promo:0, gfKomisi: isPlat()?gfNow.komisi:0, items:[...cart], subtotal:calcSubtotal(), discountTotal: discountTotal + mbD, grand:total, payMethod, cashReceived, change: cashReceived!=null?cashReceived-cashBase0:null, txId:'OFFLINE', ts:new Date(), customer: custName||null };
       payRef = null; poPickup = null;
       closeSheet('sheet-payment'); showReceipt();
       cart = []; discountTotal = 0; updateCartBar();
@@ -2449,7 +2452,7 @@ async function _confirmPayment(){
     if(posMember && !wasMode) mbAfterTx(data, currentBranch, currentUser.nama);
     if(poPickup && !wasMode){ await sb.from('pos_preorders').update({ status:'diambil', paid_tx_id: data, done_at: new Date().toISOString(), done_by: currentUser.nama }).eq('id', poPickup.id); poPickup = null; loadPoBadge(); }
     const { data: tkr } = await sb.from('pos_transactions').select('receipt_token').eq('id', data).maybeSingle();
-    lastReceiptData = { token: tkr ? tkr.receipt_token : null, payments: payLines, voucher: ttCode||null, plat: isPlat()?pc().name:null, gfPromo: isPlat()?gfNow.promo:0, gfKomisi: isPlat()?gfNow.komisi:0, items:[...cart], subtotal:calcSubtotal(), discountTotal, grand:total, payMethod, cashReceived, change: cashReceived!=null?cashReceived-(isSplit?splitCash():total):null, txId:data,
+    lastReceiptData = { token: tkr ? tkr.receipt_token : null, payments: payLines, voucher: ttCode||null, plat: isPlat()?pc().name:null, gfPromo: isPlat()?gfNow.promo:0, gfKomisi: isPlat()?gfNow.komisi:0, items:[...cart], subtotal:calcSubtotal(), discountTotal: discountTotal + mbD, grand:total, payMethod, cashReceived, change: cashReceived!=null?cashReceived-(isSplit?splitCash():total):null, txId:data,
       ts: wasMode ? wasMode.ts : new Date(), cashier: (wasMode && wasMode.cashier) || undefined, customer: custName || (wasMode && wasMode.customer) || null };
     closeSheet('sheet-payment');
     showReceipt();
@@ -2753,45 +2756,54 @@ if(PUBLIC_TOKEN && document.readyState!=='loading') openPublicReceipt(PUBLIC_TOK
 </div>
 <script>
 /* ===== Member / kartu stempel ===== */
-let posMember=null, mbCps=new Set(), mbTimer=null, mbCam=null;
+let posMember=null, mbCps=new Set(), mbCam=null;
 function mbEsc(x){return String(x??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function mbInput(v,enter){
-  v=(v||'').trim(); clearTimeout(mbTimer);
-  if(/^IB[0-9A-F]{8}$/i.test(v)){ mbFind({code:v.toUpperCase()}); return; }
+function mbDiscAmt(){
+  if(!posMember || txMode || !mbCps.size) return 0;
+  const v=posMember.coupons.filter(k=>mbCps.has(k.id)).reduce((a,k)=>a+(Number(k.value)||0),0);
+  const g=gfCalc(); return Math.min(v, Math.max(calcSubtotal()-discountTotal-g.promo-g.komisi,0));
+}
+function mbPop(html){
+  let o=document.getElementById('mb-pop');
+  if(!o){o=document.createElement('div');o.id='mb-pop';o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px';o.onclick=e=>{if(e.target===o)o.remove()};document.body.appendChild(o);}
+  o.innerHTML='<div style="background:#fff;border-radius:16px;width:min(420px,100%);max-height:80vh;overflow:auto;padding:16px">'+html+'<button type="button" class="sheet-btn" style="margin-top:12px" onclick="document.getElementById(\'mb-pop\').remove()">Tutup</button></div>';
+}
+async function mbSearch(){
+  const v=(document.getElementById('mb-inp').value||'').trim();
+  if(/^IB[0-9A-F]{8}$/i.test(v)) return mbGet(null,v);
   const d=v.replace(/\D/g,'');
-  if(d.length===4) mbTimer=setTimeout(()=>mbFind({last4:d}),enter?0:150);
-  else if(!posMember) document.getElementById('mb-res').innerHTML='';
+  if(d.length!==4){ toast('Isi 4 angka terakhir nomor HP'); return; }
+  mbPop('<div style="color:#888">Mencari…</div>');
+  const {data,error}=await sb.rpc('pos_member_search',{p_last4:d});
+  if(error){ mbPop('<div style="color:#B00020">Gagal: '+mbEsc(error.message)+'</div>'); return; }
+  if(!data.length){ mbPop('<b>Hasil …'+d+'</b><div style="color:#888;margin-top:8px">Member tidak ditemukan</div>'); return; }
+  mbPop('<b>Pilih member (…'+d+')</b>'+data.map(m=>`<div onclick="document.getElementById('mb-pop').remove();mbGet(${m.id})" style="padding:12px;border:1px solid #E3D5C2;border-radius:10px;margin-top:8px;cursor:pointer"><b>${mbEsc(m.name)}</b><div style="color:#888;font-size:13px">${mbEsc(m.phone)}</div></div>`).join(''));
 }
-async function mbFind(q){
-  const res=document.getElementById('mb-res'); res.innerHTML='<div style="font-size:13px;color:#888;padding:6px 0">Mencari…</div>';
-  let qb=sb.from('customers').select('id,name,phone').not('member_since','is',null);
-  qb = q.code ? qb.eq('member_code',q.code) : qb.like('phone_norm','%'+q.last4);
-  const {data,error}=await qb.limit(10);
-  if(error){res.innerHTML='<div style="font-size:13px;color:#B00020">Gagal: '+mbEsc(error.message)+'</div>';return}
-  if(!data.length){res.innerHTML='<div style="font-size:13px;color:#888;padding:6px 0">Member tidak ditemukan</div>';return}
-  if(data.length===1) return mbPick(data[0]);
-  res.innerHTML=data.map((m,i)=>`<div onclick='mbPick(${JSON.stringify(m).replace(/'/g,"&#39;")})' style="padding:10px;border:1px solid #E3D5C2;border-radius:10px;margin-top:6px;cursor:pointer"><b>${mbEsc(m.name)}</b> <span style="color:#888;font-size:13px">${mbEsc(m.phone)}</span></div>`).join('');
-}
-async function mbPick(m){
-  const [s,c]=await Promise.all([
-    sb.from('member_stamps').select('delta').eq('customer_id',m.id),
-    sb.from('member_coupons').select('id,title,expires_at').eq('customer_id',m.id).is('used_at',null)]);
-  const today=new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
-  posMember={...m, stamps:(s.data||[]).reduce((a,x)=>a+x.delta,0), coupons:(c.data||[]).filter(k=>!k.expires_at||k.expires_at>=today)};
-  mbCps=new Set(); mbRender();
+async function mbGet(id,code){
+  const {data,error}=await sb.rpc('pos_member_get',code?{p_code:code}:{p_id:id});
+  if(error){ toast('Gagal: '+error.message); return; }
+  if(!data){ toast('Member tidak ditemukan'); return; }
+  posMember=data; posMember.code=code?String(code).toUpperCase():null; mbCps=new Set(); mbRender();
 }
 function mbRender(){
   const res=document.getElementById('mb-res'), pick=document.getElementById('mb-pick');
-  if(!posMember){ pick.style.display='flex'; res.innerHTML=''; document.getElementById('mb-inp').value=''; return; }
+  if(!posMember){ pick.style.display='flex'; res.innerHTML=''; document.getElementById('mb-inp').value=''; mbTotals(); return; }
   pick.style.display='none';
   const m=posMember;
   res.innerHTML=`<div style="border:2px solid #7B2D3A;border-radius:12px;padding:10px 12px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>${mbEsc(m.name)}</b><div style="font-size:12px;color:#888">${mbEsc(m.phone)}</div></div>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><div><b>${mbEsc(m.name)}</b> ${m.by_code?'<span style="font-size:11px;color:#2E9E5B;font-weight:700">✓ QR</span>':''}<div style="font-size:12px;color:#888">${mbEsc(m.phone)}</div></div>
     <button type="button" onclick="mbClear()" style="border:0;background:none;font-size:20px;color:#888">✕</button></div>
-    <div style="color:#7B2D3A;letter-spacing:2px;margin-top:4px">${'●'.repeat(m.stamps)}${'○'.repeat(Math.max(0,10-m.stamps))} <span style="font-size:12px;color:#888;letter-spacing:0">${m.stamps}/10 · +1 setelah bayar</span></div>
-    ${m.coupons.map(k=>`<label style="display:flex;gap:8px;align-items:center;margin-top:6px;border:1px dashed #7B2D3A;border-radius:8px;padding:6px 8px;font-size:13px"><input type="checkbox" ${mbCps.has(k.id)?'checked':''} onchange="this.checked?mbCps.add(${k.id}):mbCps.delete(${k.id})">🎟️ Pakai: ${mbEsc(k.title)}</label>`).join('')}
-    ${m.coupons.length?'<div style="font-size:11px;color:#888;margin-top:4px">Kupon dicentang = tandai terpakai. Potongan/gratisnya tetap diinput di keranjang.</div>':''}
+    <div style="color:#7B2D3A;letter-spacing:2px;margin-top:4px">${'●'.repeat(m.stamps)}${'○'.repeat(Math.max(0,10-m.stamps))} <span style="font-size:12px;color:#888;letter-spacing:0">${m.stamps}/10 · roti tiap Rp25.000 = 1 stamp</span></div>
+    ${m.coupons.map(k=>m.by_code
+      ? `<label style="display:flex;gap:8px;align-items:center;margin-top:6px;border:1px dashed #7B2D3A;border-radius:8px;padding:6px 8px;font-size:13px"><input type="checkbox" ${mbCps.has(k.id)?'checked':''} onchange="this.checked?mbCps.add(${k.id}):mbCps.delete(${k.id});mbTotals()">🎟️ Pakai ${mbEsc(k.title)}${k.value?' (−Rp'+Number(k.value).toLocaleString('id-ID')+')':''}</label>`
+      : `<div style="margin-top:6px;border:1px dashed #ccc;border-radius:8px;padding:6px 8px;font-size:13px;color:#888">🔒 ${mbEsc(k.title)} · scan QR member untuk pakai</div>`).join('')}
   </div>`;
+  mbTotals();
+}
+function mbTotals(){
+  const el=document.getElementById('pay-total-sub');
+  if(el && !isCrPay() && channel==='toko'){ const d=mbDiscAmt(); el.textContent='Total: '+rp(calcGrandTotal())+(d?' (voucher −'+rp(d)+')':''); }
+  try{ calcChange(); }catch(_){}
 }
 function mbClear(){ posMember=null; mbCps=new Set(); mbRender(); }
 async function mbAfterTx(txId, branch, by){
@@ -2799,8 +2811,8 @@ async function mbAfterTx(txId, branch, by){
   try{
     const {data,error}=await sb.rpc('member_add_stamp',{p_customer:m.id,p_branch:branch,p_by:by,p_tx:txId});
     if(error) throw error;
-    if(cps.length) await sb.from('member_coupons').update({used_at:new Date().toISOString(),used_by:by,used_branch:branch,pos_transaction_id:txId}).in('id',cps);
-    toast(data.coupon ? '🎉 '+m.name+': kartu penuh! Dapat kupon 1 roti isi gratis' : '⭐ '+m.name+': stamp '+data.stamps+'/10');
+    for(const id of cps){ const r=await sb.rpc('pos_member_redeem',{p_coupon:id,p_code:m.code,p_tx:txId,p_by:by,p_branch:branch}); if(r.error) toast('Voucher gagal ditandai: '+r.error.message); }
+    toast(data.coupons ? '🎉 '+m.name+': dapat voucher roti isi Rp7.000!' : (data.added ? '⭐ '+m.name+': +'+data.added+' stamp ('+data.stamps+'/10)' : m.name+': belanja roti belum Rp25.000, belum dapat stamp'));
   }catch(e){ toast('Transaksi tersimpan, tapi stamp gagal: '+(e.message||e)); }
 }
 async function mbScan(){
@@ -2808,7 +2820,7 @@ async function mbScan(){
   try{
     if(!window.Html5Qrcode){ await new Promise((ok,no)=>{const t=document.createElement('script');t.src='https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';t.onload=ok;t.onerror=no;document.head.appendChild(t);}); }
     mbCam=new Html5Qrcode('mb-cam');
-    await mbCam.start({facingMode:'environment'},{fps:10,qrbox:220},txt=>{ mbScanStop(); document.getElementById('mb-inp').value=txt; mbInput(txt,true); });
+    await mbCam.start({facingMode:'environment'},{fps:10,qrbox:220},txt=>{ mbScanStop(); txt=String(txt).trim(); if(/^IB[0-9A-F]{8}$/i.test(txt)) mbGet(null,txt); else toast('Bukan QR member'); });
   }catch(e){ mbScanStop(); toast('Kamera tidak bisa dibuka: '+(e.message||e)); }
 }
 async function mbScanStop(){
