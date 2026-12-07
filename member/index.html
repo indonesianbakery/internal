@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Member · Indonesian Bakery</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{--cream:#F4EBDD;--card:#FBF6EE;--ink:#3B2416;--muted:#8A7563;--maroon:#7B2D3A;--line:#E3D5C2;--green:#2E9E5B}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font:15px/1.4 -apple-system,system-ui,sans-serif}
+.top{background:var(--maroon);color:#fff;padding:12px 16px;display:flex;gap:10px;align-items:center}
+.top b{flex:1;font-size:17px}.top a{color:#fff;font-size:13px}.top select{padding:6px;border-radius:8px;border:0}
+.wrap{max-width:560px;margin:0 auto;padding:14px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:700;color:var(--muted)}
+.tabs button.on{background:var(--maroon);color:#fff;border-color:var(--maroon)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+input{width:100%;padding:12px;border:1px solid var(--line);border-radius:12px;font-size:20px;background:#fff}
+.btn{padding:10px 14px;border:0;border-radius:10px;background:var(--maroon);color:#fff;font-weight:700;font-size:14px}
+.btn.g{background:var(--green)}.btn.o{background:none;border:1px solid var(--line);color:var(--ink)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.name{font-weight:700;font-size:16px}.mut{color:var(--muted);font-size:13px}
+.dots{font-size:18px;letter-spacing:2px;color:var(--maroon);margin:6px 0}
+.cp{display:flex;justify-content:space-between;align-items:center;border:1px dashed var(--maroon);border-radius:10px;padding:8px 10px;margin-top:6px}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.h{font-size:13px;padding:4px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+#qr{display:flex;justify-content:center;margin:12px 0}
+.msg{text-align:center;padding:30px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="top"><b>🎟️ Member</b><select id="br"><option value="melur">Melur</option><option value="delima">Delima</option></select><a href="../">← App</a></div>
+<div class="wrap" id="app"><div class="msg">Memuat…</div></div>
+<script>
+const sb = supabase.createClient('https://usfehuwxyvqvjhveeoxx.supabase.co','sb_publishable_sos2M20DNLhEk9FtHhvy8g_KCa7WyfQ',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
+const JOIN_URL='https://indonesianbakery.github.io/order/kartu/';
+const $=id=>document.getElementById(id), app=$('app');
+let me='', tabNow='cari', last4='';
+function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function fmt(d,t){return new Date(d).toLocaleDateString('id-ID',t?{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short',year:'numeric'})}
+try{$('br').value=localStorage.getItem('ib_member_br')||'melur'}catch(e){}
+$('br').onchange=()=>{try{localStorage.setItem('ib_member_br',$('br').value)}catch(e){}};
+
+(async()=>{
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){app.innerHTML='<div class="msg">Login dulu di app internal, lalu buka lagi halaman ini.<br><br><a class="btn" href="../">Buka app</a></div>';return}
+  me=session.user.user_metadata?.full_name||session.user.email;
+  show('cari');
+})();
+
+function show(t){
+  tabNow=t;
+  const tb=['cari','Cari','ultah','Ultah bulan ini','qr','QR daftar'];
+  let h='<div class="tabs">';for(let i=0;i<tb.length;i+=2)h+=`<button class="${t===tb[i]?'on':''}" onclick="show('${tb[i]}')">${tb[i+1]}</button>`;
+  h+='</div><div id="body"></div>';app.innerHTML=h;
+  if(t==='cari'){$('body').innerHTML='<div class="box"><input id="q" inputmode="numeric" maxlength="4" placeholder="4 angka terakhir HP" value="'+last4+'"></div><div id="res"></div>';
+    const q=$('q');q.focus();q.oninput=()=>{last4=q.value.replace(/\D/g,'');if(last4.length===4)search();else $('res').innerHTML=''};if(last4.length===4)search()}
+  if(t==='ultah')ultah();
+  if(t==='qr'){const u=JOIN_URL+'?c='+$('br').value;$('body').innerHTML='<div class="box" style="text-align:center"><b>Scan untuk daftar kartu stempel</b><div id="qr"></div><div class="mut">'+u+'</div><p class="mut">Print atau tampilkan di kasir.</p></div>';new QRCode($('qr'),{text:u,width:220,height:220,colorDark:'#7B2D3A'})}
+}
+
+async function load(ids){
+  const [s,c]=await Promise.all([
+    sb.from('member_stamps').select('customer_id,delta,note,created_at,branch_id').in('customer_id',ids).order('created_at',{ascending:false}),
+    sb.from('member_coupons').select('*').in('customer_id',ids).is('used_at',null).order('created_at')]);
+  return {s:s.data||[],c:c.data||[]};
+}
+async function search(){
+  $('res').innerHTML='<div class="msg">Mencari…</div>';
+  const {data,error}=await sb.from('customers').select('id,name,phone,birth_date,member_since').not('member_since','is',null).like('phone_norm','%'+last4);
+  if(error){$('res').innerHTML='<div class="msg">Error: '+esc(error.message)+'</div>';return}
+  if(!data.length){$('res').innerHTML='<div class="msg">Tidak ada member dengan nomor …'+last4+'</div>';return}
+  renderList(data,$('res'));
+}
+async function renderList(list,el){
+  const {s,c}=await load(list.map(x=>x.id));
+  el.innerHTML=list.map(m=>{
+    const ms=s.filter(x=>x.customer_id===m.id), tot=ms.reduce((a,x)=>a+x.delta,0), cps=c.filter(x=>x.customer_id===m.id);
+    const buys=ms.filter(x=>x.delta>0).length;
+    return `<div class="box"><div class="row"><div><div class="name">${esc(m.name)}</div><div class="mut">${esc(m.phone)}${m.birth_date?' · 🎂 '+fmt(m.birth_date):''}</div></div>
+      <button class="btn g" onclick="stamp(${m.id},this)">+1 stamp</button></div>
+      <div class="dots">${'●'.repeat(tot)}${'○'.repeat(Math.max(0,10-tot))} <span class="mut">${tot}/10</span></div>
+      <div class="mut">Total belanja tercatat: ${buys}x${ms[0]?' · terakhir '+fmt(ms[0].created_at,1):''}</div>
+      ${cps.map(k=>`<div class="cp"><span>🎟️ ${esc(k.title)}${k.expires_at?' <span class="mut">s/d '+fmt(k.expires_at)+'</span>':''}</span><button class="btn" onclick="useCp(${k.id},this)">Pakai</button></div>`).join('')}
+      <div class="acts"><button class="btn o" onclick="giveCp(${m.id})">+ Kupon</button><button class="btn o" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">Riwayat</button>
+      <div hidden style="width:100%">${ms.slice(0,30).map(x=>`<div class="h"><span>${esc(x.note)} · ${esc(x.branch_id||'')}</span><span>${x.delta>0?'+':''}${x.delta} · ${fmt(x.created_at,1)}</span></div>`).join('')||'<div class="mut">Belum ada</div>'}</div>
+      <button class="btn o" onclick="undo(${m.id})">Batalkan stamp terakhir</button></div></div>`}).join('');
+}
+function refresh(){tabNow==='cari'?search():ultah()}
+async function stamp(id,b){
+  b.disabled=true;
+  const {data,error}=await sb.rpc('member_add_stamp',{p_customer:id,p_branch:$('br').value,p_by:me});
+  if(error){alert('Gagal: '+error.message);b.disabled=false;return}
+  if(data.coupon)alert('🎉 Kartu penuh! Pelanggan dapat kupon 1 roti isi gratis.');
+  refresh();
+}
+async function undo(id){
+  const {data}=await sb.from('member_stamps').select('id,delta,note').eq('customer_id',id).order('created_at',{ascending:false}).limit(1);
+  if(!data?.length||data[0].delta!==1){alert('Stamp terakhir tidak bisa dibatalkan di sini.');return}
+  if(!confirm('Batalkan 1 stamp terakhir?'))return;
+  await sb.from('member_stamps').delete().eq('id',data[0].id);refresh();
+}
+async function useCp(id,b){
+  if(!confirm('Tandai kupon ini sudah dipakai?'))return;b.disabled=true;
+  const {error}=await sb.from('member_coupons').update({used_at:new Date().toISOString(),used_by:me,used_branch:$('br').value}).eq('id',id);
+  if(error)alert('Gagal: '+error.message);refresh();
+}
+async function giveCp(id,def){
+  const t=prompt('Nama kupon (misal: Diskon 10%, 1 roti gratis)',def||'');if(!t)return;
+  const d=prompt('Berlaku sampai (YYYY-MM-DD), kosongkan kalau tidak ada batas','');
+  const {error}=await sb.from('member_coupons').insert({customer_id:id,title:t.trim(),source:def?'ultah':'manual',expires_at:d||null,created_by:me});
+  if(error)alert('Gagal: '+error.message);refresh();
+}
+async function ultah(){
+  $('body').innerHTML='<div class="msg">Memuat…</div>';
+  const {data}=await sb.from('customers').select('id,name,phone,birth_date,member_since').not('member_since','is',null).not('birth_date','is',null);
+  const m=new Date().getMonth();
+  const list=(data||[]).filter(x=>new Date(x.birth_date).getMonth()===m).sort((a,b)=>new Date(a.birth_date).getDate()-new Date(b.birth_date).getDate());
+  const {count}=await sb.from('customers').select('id',{count:'exact',head:true}).not('member_since','is',null);
+  $('body').innerHTML='<div class="mut" style="margin-bottom:8px">Total member: '+(count||0)+' · ultah bulan ini: '+list.length+'</div><div id="res"></div>';
+  if(!list.length){$('res').innerHTML='<div class="msg">Belum ada member yang ultah bulan ini</div>';return}
+  await renderList(list,$('res'));
+  document.querySelectorAll('#res .acts .btn.o:first-child').forEach((b,i)=>b.setAttribute('onclick',`giveCp(${list[i].id},'Hadiah ultah 🎂')`));
+}
+</script>
+</body>
+</html>
