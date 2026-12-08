@@ -387,7 +387,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12e</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12f</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2244,6 +2244,7 @@ async function renderPreorders(){
         <button class="sheet-btn primary" style="margin:0;flex:2;padding:9px;" onclick="pickupPreorder(${r.id})">Ambil & Bayar</button>
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="editPreorder(${r.id})">✏️ Edit</button>
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="copyPoEvent(${r.id})">📋 Event</button>
+        <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="sendPoBill(${r.id})">🧾 Tagihan</button>
         ${r.phone?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="waPreorder(${r.id})">💬 WA</button>`:''}
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;color:var(--r);" onclick="cancelPreorder(${r.id})">Batal</button></div>`:''}
     </div>`;
@@ -2278,6 +2279,16 @@ function editPreorder(id){
   updateCartBar(); closeSheet('sheet-po'); openPoForm();
 }
 function cancelPoEdit(){ poEdit = null; cart = []; discountTotal = 0; updateCartBar(); closeSheet('sheet-po-form'); toast('Edit pesanan dibatalkan'); }
+// tagihan digital (belum bayar) + QRIS dengan nominal -> kirim lewat WA
+async function sendPoBill(id){
+  const r = poRows.find(x=>x.id===id); if(!r) return;
+  if(!r.public_token){ toast('Link tagihan belum ada, coba refresh'); return; }
+  const url = 'https://indonesianbakery.github.io/struk/?b='+r.public_token;
+  const sisa = Math.max(0, Number(r.total||0) - Number(r.dp||0));
+  const msg = `Halo kak ${r.customer_name} 😊\nBerikut tagihan pesanan #${r.id} di Indonesian Bakery ${BRANCHES[currentBranch]||''}:\n${(r.items||[]).map(i=>'- '+i.qty+'x '+i.name).join('\n')}\n\nTotal ${rp(r.total)}${Number(r.dp)>0?' · sudah DP '+rp(r.dp):''}\n*Sisa bayar ${rp(sisa)}*\n\nDetail & QRIS (nominal otomatis keisi):\n${url}\n\nSetelah bayar, mohon kirim bukti bayarnya di chat ini ya. Terima kasih! 🍞`;
+  if(r.phone){ let ph = r.phone.replace(/\D/g,''); if(ph.startsWith('0')) ph = '62'+ph.slice(1); window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg), '_blank'); }
+  else { try{ await navigator.clipboard.writeText(msg); toast('📋 Pesan tagihan tersalin (no. WA kosong), tinggal paste'); }catch(e){ prompt('Salin pesan ini:', msg); } }
+}
 async function copyPoEvent(id){
   const r = poRows.find(x=>x.id===id); if(!r) return;
   const when = new Date(r.pickup_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',weekday:'long',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
