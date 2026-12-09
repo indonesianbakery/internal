@@ -34,12 +34,51 @@ input,select.f{width:100%;padding:11px;border:1px solid var(--line);border-radiu
 <div class="wrap" id="app"><div class="msg">Memuat…</div></div>
 <script>
 const sb = supabase.createClient('https://usfehuwxyvqvjhveeoxx.supabase.co','sb_publishable_sos2M20DNLhEk9FtHhvy8g_KCa7WyfQ',{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
-const JOIN_URL='https://indonesianbakery.github.io/order/kartu/';
+const JOIN_URL='https://indonesianbakery.github.io/order/';
 const $=id=>document.getElementById(id), app=$('app');
 let me='', tabNow='cari', last4='', listNow=[];
 const rp=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
 function esc(s){return String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function fmt(d,t){return new Date(d).toLocaleDateString('id-ID',t?{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short',year:'numeric'})}
+function fmt(d,t){const x=/^\d{4}-\d{2}-\d{2}$/.test(d)?new Date(d+'T00:00:00'):new Date(d);const p=n=>String(n).padStart(2,'0');return p(x.getDate())+'/'+p(x.getMonth()+1)+'/'+x.getFullYear()+(t?' '+p(x.getHours())+':'+p(x.getMinutes()):'')}
+function dmask(el){let v=el.value.replace(/\D/g,'').slice(0,8);if(v.length>4)v=v.slice(0,2)+'/'+v.slice(2,4)+'/'+v.slice(4);else if(v.length>2)v=v.slice(0,2)+'/'+v.slice(2);el.value=v}
+function dmy2iso(v){const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v||'');if(!m)return null;const d=new Date(+m[3],+m[2]-1,+m[1]);return d.getDate()==+m[1]&&d.getMonth()==+m[2]-1?m[3]+'-'+m[2]+'-'+m[1]:null}
+function normPhone(p){let d=String(p||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d}
+let byId={};
+function editM(id){
+  const m=byId[id];if(!m)return;
+  let o=document.createElement('div');o.id='ed';o.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:99';
+  o.innerHTML=`<div class="box" style="width:min(420px,100%);margin:0"><b>Edit member</b>
+    <div class="mut" style="margin-top:10px">Nama</div><input id="eN" value="${esc(m.name)}">
+    <div class="mut" style="margin-top:8px">Nomor HP</div><input id="eP" inputmode="tel" value="${esc(m.phone)}">
+    <div class="mut" style="margin-top:8px">Tanggal lahir (DD/MM/YYYY)</div><input id="eB" inputmode="numeric" maxlength="10" placeholder="DD/MM/YYYY" oninput="dmask(this)" value="${m.birth_date?fmt(m.birth_date):''}">
+    <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:14px"><input type="checkbox" id="eS" style="width:auto" ${m.promo_opt_in?'checked':''}> Setuju terima promo</label>
+    <div class="acts"><button class="btn" onclick="saveM(${id})">Simpan</button><button class="btn o" onclick="document.getElementById('ed').remove()">Batal</button></div></div>`;
+  document.body.appendChild(o);
+}
+async function saveM(id){
+  const m=byId[id], n=$('eN').value.trim(), ph=$('eP').value.trim(), bv=$('eB').value.trim(), b=dmy2iso(bv), pn=normPhone(ph), pr=$('eS').checked;
+  if(!n||pn.length<10)return alert('Nama dan nomor HP wajib benar');
+  if(bv&&!b)return alert('Tanggal lahir pakai format DD/MM/YYYY');
+  const {data:dup}=await sb.from('customers').select('id').eq('phone_norm',pn).neq('id',id).limit(1);
+  if(dup&&dup.length)return alert('Nomor HP ini sudah dipakai kontak/member lain');
+  const row={name:n,phone:ph,phone_norm:pn,birth_date:b,promo_opt_in:pr};
+  if(pr!==!!m.promo_opt_in)row.promo_opt_in_at=pr?new Date().toISOString():null;
+  const {error}=await sb.from('customers').update(row).eq('id',id);
+  if(error)return alert('Gagal: '+error.message);
+  document.getElementById('ed').remove();refresh();
+}
+async function delM(id){
+  const m=byId[id];
+  if(!confirm('Hapus member '+m.name+'?\n\nStamp, voucher, dan data member-nya ikut terhapus dan tidak bisa dikembalikan.'))return;
+  await sb.from('member_stamps').delete().eq('customer_id',id);
+  await sb.from('member_coupons').delete().eq('customer_id',id);
+  let {error}=await sb.from('customers').delete().eq('id',id);
+  if(error){ // masih dipakai di pesanan POS → cukup hapus status member
+    ({error}=await sb.from('customers').update({member_since:null,member_code:null,birth_date:null,consent_at:null,promo_opt_in:false,promo_opt_in_at:null,member_branch:null}).eq('id',id));
+  }
+  if(error)return alert('Gagal: '+error.message);
+  refresh();
+}
 try{$('br').value=localStorage.getItem('ib_member_br')||'melur'}catch(e){}
 $('br').onchange=()=>{try{localStorage.setItem('ib_member_br',$('br').value)}catch(e){}};
 
@@ -54,14 +93,15 @@ $('br').onchange=()=>{try{localStorage.setItem('ib_member_br',$('br').value)}cat
 
 function show(t){
   tabNow=t;
-  const tb=[['cari','Cari'],['semua','Semua member'],['voucher','Voucher'],['ultah','Ultah'],['qr','QR daftar']];
+  const tb=[['cari','Cari'],['semua','Semua member'],['voucher','Voucher'],['online','Order online'],['ultah','Ultah'],['qr','QR daftar']];
   app.innerHTML='<div class="tabs">'+tb.map(([k,l])=>`<button class="${t===k?'on':''}" onclick="show('${k}')">${l}</button>`).join('')+'</div><div id="body"></div>';
   if(t==='cari'){$('body').innerHTML='<div class="box" style="display:flex;gap:6px"><input id="q" inputmode="numeric" maxlength="4" placeholder="4 angka terakhir HP" value="'+last4+'"><button class="btn" onclick="search()">Cari</button></div><div id="res"></div>';
     const q=$('q');q.focus();q.onkeydown=e=>{if(e.key==='Enter')search()};if(last4.length===4)search()}
   if(t==='semua')semua();
   if(t==='voucher')vouchers();
+  if(t==='online')online();
   if(t==='ultah')ultah();
-  if(t==='qr'){const u=JOIN_URL+'?c='+$('br').value;$('body').innerHTML='<div class="box" style="text-align:center"><b>Scan untuk daftar kartu stempel</b><div id="qr"></div><div class="mut">'+u+'</div><p class="mut">Print atau tampilkan di kasir.</p></div>';new QRCode($('qr'),{text:u,width:220,height:220,colorDark:'#7B2D3A'})}
+  if(t==='qr'){const u=JOIN_URL+'?member=1&c='+$('br').value;$('body').innerHTML='<div class="box" style="text-align:center"><b>Scan untuk daftar kartu stempel</b><div id="qr"></div><div class="mut">'+u+'</div><p class="mut">Print atau tampilkan di kasir.</p></div>';new QRCode($('qr'),{text:u,width:220,height:220,colorDark:'#7B2D3A'})}
 }
 const COLS='id,name,phone,birth_date,member_since,member_code,promo_opt_in';
 async function search(){
@@ -74,7 +114,7 @@ async function search(){
   renderList(data,$('res'));
 }
 async function renderList(list,el,cpDefault){
-  listNow=list; const ids=list.map(x=>x.id);
+  listNow=list; list.forEach(x=>byId[x.id]=x); const ids=list.map(x=>x.id);
   const [s,c]=await Promise.all([
     sb.from('member_stamps').select('customer_id,delta,note,created_at,branch_id').in('customer_id',ids).order('created_at',{ascending:false}),
     sb.from('member_coupons').select('*').in('customer_id',ids).is('used_at',null).order('created_at')]);
@@ -86,10 +126,10 @@ async function renderList(list,el,cpDefault){
       <div class="dots">${'●'.repeat(tot)}${'○'.repeat(Math.max(0,10-tot))} <span class="mut">${tot}/10</span></div>
       <div class="mut">Daftar ${fmt(m.member_since)}${ms[0]?' · terakhir '+fmt(ms[0].created_at,1):''}</div>
       ${cps.map(k=>`<div class="cp">🎟️ ${esc(k.title)}${k.value?' · '+rp(k.value):''}${k.expires_at?' <span class="mut">s/d '+fmt(k.expires_at)+'</span>':''}</div>`).join('')}
-      <div class="acts"><button class="btn o" onclick="giveCp(${m.id},${cpDefault?"'"+cpDefault+"'":'null'})">+ Voucher</button><button class="btn o" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">Riwayat</button>
+      <div class="acts"><button class="btn o" onclick="editM(${m.id})">✏️ Edit</button><button class="btn o" onclick="delM(${m.id})">🗑️ Hapus</button><button class="btn o" onclick="giveCp(${m.id},${cpDefault?"'"+cpDefault+"'":'null'})">+ Voucher</button><button class="btn o" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">Riwayat</button>
       <div hidden style="width:100%">${ms.slice(0,30).map(x=>`<div class="h"><span>${esc(x.note)} · ${esc(x.branch_id||'')}</span><span>${x.delta>0?'+':''}${x.delta} · ${fmt(x.created_at,1)}</span></div>`).join('')||'<div class="mut">Belum ada</div>'}</div></div></div>`}).join('');
 }
-function refresh(){({cari:search,semua,ultah,voucher:vouchers})[tabNow]()}
+function refresh(){({cari:search,semua,ultah,voucher:vouchers,online})[tabNow]()}
 async function stamp(id,b){
   if(!confirm('Tambah 1 stamp manual? (stamp dari belanja otomatis lewat POS)'))return;
   b.disabled=true;
@@ -101,7 +141,8 @@ async function stamp(id,b){
 async function giveCp(id,def){
   const t=prompt('Nama voucher (misal: Diskon ulang tahun)',def||'');if(!t)return;
   const v=prompt('Nilai voucher dalam rupiah (kosongkan kalau bukan potongan harga)','7000');
-  const d=prompt('Berlaku sampai (YYYY-MM-DD), kosongkan kalau tanpa batas','');
+  const dv=prompt('Berlaku sampai (DD/MM/YYYY), kosongkan kalau tanpa batas','');
+  const d=dv?dmy2iso(dv.trim()):null; if(dv&&!d)return alert('Format tanggal DD/MM/YYYY');
   const {error}=await sb.from('member_coupons').insert({customer_id:id,title:t.trim(),value:parseInt(v)||null,source:def?'ultah':'manual',expires_at:d||null,created_by:me});
   if(error)alert('Gagal: '+error.message);refresh();
 }
@@ -109,12 +150,13 @@ async function semua(){
   $('body').innerHTML='<div class="msg">Memuat…</div>';
   const {data}=await sb.from('customers').select(COLS).not('member_since','is',null).order('member_since',{ascending:false});
   const L=data||[];
+  L.forEach(x=>byId[x.id]=x);
   $('body').innerHTML=`<div class="row" style="margin-bottom:8px"><span class="mut">${L.length} member · ${L.filter(x=>x.promo_opt_in).length} setuju promo</span><button class="btn o" onclick="csv()">⬇️ CSV</button></div>`+
-    '<div class="box">'+(L.map(m=>`<div class="h"><span><b>${esc(m.name)}</b> ${m.promo_opt_in?'<span class="tag">promo ✓</span>':''}<br><span class="mut">${esc(m.phone)}${m.birth_date?' · 🎂 '+fmt(m.birth_date):''}</span></span><span class="mut">${fmt(m.member_since)}</span></div>`).join('')||'<div class="mut">Belum ada member</div>')+'</div>';
+    '<div class="box">'+(L.map(m=>`<div class="h"><span><b>${esc(m.name)}</b> ${m.promo_opt_in?'<span class="tag">promo ✓</span>':''}<br><span class="mut">${esc(m.phone)}${m.birth_date?' · 🎂 '+fmt(m.birth_date):''}</span></span><span class="mut" style="text-align:right">${fmt(m.member_since)}<br><a href="#" onclick="editM(${m.id});return false">edit</a> · <a href="#" onclick="delM(${m.id});return false">hapus</a></span></div>`).join('')||'<div class="mut">Belum ada member</div>')+'</div>';
   window._all=L;
 }
 function csv(){
-  const L=window._all||[]; const rows=[['Nama','No HP','Tgl lahir','Daftar','Kode','Setuju promo']].concat(L.map(m=>[m.name,m.phone,m.birth_date||'',m.member_since.slice(0,10),m.member_code||'',m.promo_opt_in?'ya':'tidak']));
+  const L=window._all||[]; const rows=[['Nama','No HP','Tgl lahir','Daftar','Kode','Setuju promo']].concat(L.map(m=>[m.name,m.phone,m.birth_date?fmt(m.birth_date):'',fmt(m.member_since),m.member_code||'',m.promo_opt_in?'ya':'tidak']));
   const b=new Blob([rows.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(',')).join('\n')],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='member.csv';a.click();
 }
@@ -124,6 +166,31 @@ async function vouchers(){
   const L=data||[], act=L.filter(k=>!k.used_at), used=L.filter(k=>k.used_at);
   const line=k=>`<div class="h"><span><b>${esc(k.customers?.name)}</b> · ${esc(k.title)}${k.value?' · '+rp(k.value):''}<br><span class="mut">dibuat ${fmt(k.created_at)}${k.expires_at?' · s/d '+fmt(k.expires_at):''}${k.used_at?' · dipakai '+fmt(k.used_at,1)+' di '+esc(k.used_branch||'')+(k.pos_transaction_id?' (#'+k.pos_transaction_id+')':''):''}</span></span></div>`;
   $('body').innerHTML=`<div class="box"><b>Aktif (${act.length})</b>${act.map(line).join('')||'<div class="mut">Tidak ada</div>'}</div><div class="box"><b>Sudah dipakai (${used.length})</b>${used.map(line).join('')||'<div class="mut">Belum ada</div>'}</div><p class="mut">Voucher hanya bisa dipakai di POS dengan scan QR member.</p>`;
+}
+const OST={menunggu_bayar:'Menunggu bayar',dibayar:'Dibayar',diambil:'Selesai (diambil)',batal:'Batal'};
+async function online(){
+  $('body').innerHTML='<div class="msg">Memuat…</div>';
+  const {data,error}=await sb.from('online_orders').select('*').order('created_at',{ascending:false}).limit(100);
+  if(error){$('body').innerHTML='<div class="msg">Error: '+esc(error.message)+'</div>';return}
+  const L=data||[];
+  $('body').innerHTML='<p class="mut">Tandai <b>Diambil</b> setelah pesanan diambil pelanggan. Order member otomatis dapat stempel (roti tiap Rp25.000 = 1). Kalau dibatalkan lagi, stempelnya ditarik.</p>'+
+   (L.map(o=>`<div class="box"><div class="row"><div><div class="name">#${o.id} · ${esc(o.customer_name)} ${o.member_id?'<span class="tag">member ⭐</span>':''}</div>
+     <div class="mut">${fmt(o.created_at,1)} · ${esc(o.branch_id)} · ${rp(o.total)} · <b>${OST[o.status]||esc(o.status)}</b></div></div></div>
+     <div class="mut" style="margin-top:6px">${(o.items||[]).map(i=>i.qty+'× '+esc(i.name)).join(', ')}</div>
+     <div style="margin-top:6px;font-size:13px">${o.proof_url?`📎 <a href="#" onclick="oProof('${esc(o.proof_url)}');return false">Lihat bukti bayar</a> <span class="mut">(${fmt(o.proof_at||o.created_at,1)})</span>`:(o.status==='menunggu_bayar'?'<span style="color:#B45309;font-weight:700">⚠️ Belum ada bukti bayar</span>':'')}
+       ${o.status==='menunggu_bayar'?` · <a href="https://wa.me/${normPhone(o.phone)}?text=${encodeURIComponent('Halo kak '+o.customer_name+' 😊\nPesanan #'+o.id+' di Indonesian Bakery sebesar '+rp(o.total)+' belum kami terima pembayarannya. Kalau sudah bayar, boleh kirim bukti transfernya ya. Terima kasih! 🍞')}" target="_blank">💬 Ingatkan via WA</a>`:''}</div>
+     <div class="acts">${o.status==='menunggu_bayar'?`<button class="btn o" onclick="oSet(${o.id},'dibayar')">💳 Dibayar</button>`:''}${o.status!=='diambil'?`<button class="btn g" onclick="oSet(${o.id},'diambil')">✓ Diambil</button>`:''}${o.status!=='batal'?`<button class="btn o" onclick="oSet(${o.id},'batal')">Batal</button>`:''}${o.status!=='menunggu_bayar'?`<button class="btn o" onclick="oSet(${o.id},'menunggu_bayar')">Kembalikan ke menunggu</button>`:''}</div></div>`).join('')||'<div class="msg">Belum ada order online</div>');
+}
+async function oProof(path){
+  const {data,error}=await sb.storage.from('order-proofs').createSignedUrl(path,600);
+  if(error)return alert('Gagal membuka bukti: '+error.message);
+  window.open(data.signedUrl,'_blank');
+}
+async function oSet(id,st){
+  if(!confirm('Ubah status order #'+id+' jadi "'+OST[st]+'"?'))return;
+  const {error}=await sb.from('online_orders').update({status:st}).eq('id',id);
+  if(error)return alert('Gagal: '+error.message);
+  online();
 }
 async function ultah(){
   $('body').innerHTML='<div class="msg">Memuat…</div>';
