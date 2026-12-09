@@ -387,7 +387,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12f</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12g</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -408,7 +408,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
       <button id="ch-toggle" onclick="toggleChannel()">🏪 Toko</button>
       <div style="position:relative;flex:1;display:flex;">
         <input id="prod-search" placeholder="Cari produk..." oninput="renderProducts()" style="flex:1;padding-right:36px;">
-        <button id="search-clear" class="hidden" onclick="clearSearch()" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:26px;height:26px;border:none;border-radius:50%;background:var(--g-bg);color:var(--g);font-size:13px;font-weight:700;cursor:pointer;">✕</button>
+        <button id="search-clear" class="hidden" onclick="clearSearch()" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:calc(34px*var(--fs,1));height:calc(34px*var(--fs,1));border:none;border-radius:50%;background:var(--g-bg);color:var(--g);font-size:13px;font-weight:700;cursor:pointer;">✕</button>
       </div>
       <select id="prod-sort" onchange="renderProducts()" style="border:1.5px solid var(--border);border-radius:var(--rad-sm);font-family:inherit;font-size:12px;padding:0 8px;background:#fff;color:var(--text2);">
         <option value="default">Urutan</option>
@@ -1352,6 +1352,7 @@ function setCat(c){
 
 // habis pilih item lewat pencarian -> kosongkan search & siap ketik lagi
 function resetSearchAfterAdd(){
+  return; // dimatikan: search tetap ada sampai tap ✕ (biar bisa pilih beberapa item dari hasil cari)
   const i = document.getElementById('prod-search'); if(!i || !i.value) return;
   i.value = ''; renderProducts();
   setTimeout(()=>{ try{ i.focus({ preventScroll:true }); }catch(e){ i.focus(); } }, 50);
