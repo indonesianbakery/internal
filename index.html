@@ -1474,6 +1474,13 @@ body{ max-width:none; }
   </div>
   <div class="sub-body"><div id="kt-head"></div><div id="kt-body"></div></div>
 </div>
+<div id="screen-pesanan" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="show('overview')">← Kembali</button>
+    <span class="sub-title">📝 Pesanan Roti</span>
+  </div>
+  <div class="sub-body"><div id="ord-body"></div></div>
+</div>
 <div id="screen-marketing" class="screen">
   <div class="sub-header">
     <button class="back-btn" onclick="show('overview')">← Kembali</button>
@@ -6143,6 +6150,7 @@ const SB_NAV = [
   {scr:'setoran', ic:'💵', label:'Setoran Harian', roles:['karyawan'], fn:'openSetoran'},
   {scr:'kirim', ic:'📦', label:'Kirim Roti', roles:['master'], fn:'openKirim', cond:'canSendShipment'},
   {scr:'produksi', ic:'🥖', label:'Produksi', roles:['master'], fn:'openProduksi'},
+  {scr:'pesanan', ic:'📝', label:'Pesanan Roti', roles:['master','manager','karyawan'], fn:'openPesanan'},
   {scr:'shipments', ic:'🔔', label:'Pengiriman', roles:['master','manager','karyawan'], fn:'openShipments'},
   {scr:'absen', ic:'🕒', label:'Absensi', roles:['manager','karyawan'], fn:'openAbsen'},
   {section:'Pengaturan'},
@@ -7254,6 +7262,9 @@ async function prdBleConnect(){
 }
 async function prdPrint(date){
   let txt; try{ txt=await prdPrintText(date); }catch(e){ return alert(e.message||e); }
+  return prdPrintRaw(txt,'Production Plan');
+}
+async function prdPrintRaw(txt,title){
   if (navigator.bluetooth) {
     try{
       const c=await prdBleConnect(), bytes=new Uint8Array([0x1b,0x40,...new TextEncoder().encode(txt)]);
@@ -7262,7 +7273,7 @@ async function prdPrint(date){
     }catch(e){ if (e && e.name==='NotFoundError') return; if(!confirm('Gagal print Bluetooth: '+(e.message||e)+'\n\nOK = print biasa')) return; }
   }
   const w=window.open('','_blank'); if(!w) return alert('Popup diblokir. Izinkan popup untuk print.');
-  w.document.write('<html><head><title>Production Plan</title><style>@page{size:58mm auto;margin:2mm}body{margin:0}pre{font:12px/1.3 monospace;white-space:pre}</style></head><body><pre>'+finEsc(txt)+'</pre><script>window.onload=function(){window.print()}<\/script></body></html>'); w.document.close();
+  w.document.write('<html><head><title>'+finEsc(title||'Print')+'</title><style>@page{size:58mm auto;margin:2mm}body{margin:0}pre{font:12px/1.3 monospace;white-space:pre}</style></head><body><pre>'+finEsc(txt)+'</pre><script>window.onload=function(){window.print()}<\/script></body></html>'); w.document.close();
 }
 
 // ---------- RESEP (Super Admin) ----------
@@ -7656,6 +7667,94 @@ function mktAdsSave(id){
   if(!mktNumOk(['mk-rc','mk-cl'])) return;
   const brs=mktBrV(); if(!brs.length) return mktMsg('Pilih minimal 1 cabang');
   mktSave('mkt_ads',id,{branches:brs.length>=Object.keys(BRANCHES).length?null:brs,platform:mktV('mk-pl'),name:mktV('mk-nm')||null,start_date:sd,end_date:ed||null,spend:sp,reach:mktNum(mktV('mk-rc')),clicks:mktNum(mktV('mk-cl')),note:mktV('mk-no')||null});
+}
+</script>
+<script>
+// ===== PESANAN ROTI ANTAR CABANG (Delima pesan ke Melur untuk besok) =====
+let ordDate=null, ordTo='delima', ordFrom='melur', ordRow=null, ordItems={}, ordShowAll=false;
+function ordCanEdit(){ return !!currentUser && (currentUser.role==='master'||currentUser.role==='manager'); }
+function ordDMY(d){ return d ? d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4) : ''; }
+function ordDay(d){ return ['Min','Sen','Sel','Rab','Kam','Jum','Sab'][new Date(d+'T00:00:00Z').getUTCDay()]; }
+async function openPesanan(){
+  if (!ordDate) ordDate=addDaysStr(finTodayWIB(),1);
+  show('pesanan'); await ordLoad();
+}
+async function ordLoad(){
+  const box=document.getElementById('ord-body'); box.innerHTML='<div class="loading"><div class="spinner"></div>Memuat...</div>';
+  const o=await sb.from('branch_orders').select('*').eq('order_date',ordDate).eq('from_branch',ordFrom).eq('to_branch',ordTo).maybeSingle();
+  if (o.error) { box.innerHTML='<div class="empty">Gagal: '+finEsc(o.error.message)+'</div>'; return; }
+  ordRow=o.data; ordItems={};
+  if (ordRow) { const it=await sb.from('branch_order_items').select('product_id,qty').eq('order_id',ordRow.id); (it.data||[]).forEach(x=>ordItems[x.product_id]=x.qty); }
+  ordRender();
+}
+function ordProducts(){
+  const off=(branchOff&&branchOff[ordTo])||new Set();
+  return products.filter(p=>p.is_active!==false && !off.has(p.id));
+}
+function ordRender(){
+  const edit=ordCanEdit() && (!ordRow || ordRow.status==='pesan');
+  const br=b=>finEsc(BRANCHES[b]||b);
+  let h='<div style="display:flex;gap:6px;align-items:center;margin-bottom:8px"><button class="mini-btn" onclick="ordDate=addDaysStr(ordDate,-1);ordLoad()">‹</button>'
+    +'<div style="flex:1;text-align:center;font-weight:700">'+ordDay(ordDate)+', '+ordDMY(ordDate)+(ordDate===addDaysStr(finTodayWIB(),1)?' <small>(besok)</small>':ordDate===finTodayWIB()?' <small>(hari ini)</small>':'')+'</div>'
+    +'<button class="mini-btn" onclick="ordDate=addDaysStr(ordDate,1);ordLoad()">›</button></div>'
+    +'<div class="fin-note" style="margin:0 0 8px">Pesanan roti <b>'+br(ordTo)+'</b> ke <b>'+br(ordFrom)+'</b>. Roti yang 0 tidak dicatat & tidak ikut diprint.'
+    +(ordRow?'<br>Status: <b>'+({pesan:'📝 Dipesan',dikirim:'✅ Sudah dikirim',batal:'✗ Batal'}[ordRow.status])+'</b> · oleh '+finEsc(ordRow.created_by||'-'):'')+'</div>';
+  const list=ordProducts(), cats=categories.slice().sort((a,b)=>(a.sort_order||0)-(b.sort_order||0));
+  const tot=Object.values(ordItems).reduce((s,q)=>s+q,0), n=Object.keys(ordItems).length;
+  if (!edit) {
+    if (!n) h+='<div class="empty">'+(ordRow?'Pesanan kosong':'Belum ada pesanan untuk tanggal ini')+'</div>';
+    cats.forEach(c=>{ const ps=list.filter(p=>p.category_id===c.id && ordItems[p.id]); if(!ps.length) return;
+      h+='<div class="section-label">'+finEsc(c.name)+'</div>'+ps.map(p=>'<div class="exp-row"><div class="m"><b>'+finEsc(dn(p.name))+'</b></div><span class="a">'+ordItems[p.id]+' pcs</span></div>').join(''); });
+  } else {
+    h+='<input class="form-input" id="ord-q" placeholder="Cari roti..." oninput="ordFilter()" style="margin-bottom:8px">';
+    cats.forEach(c=>{ const ps=list.filter(p=>p.category_id===c.id); if(!ps.length) return;
+      h+='<div class="ord-cat"><div class="section-label">'+finEsc(c.name)+'</div>'+ps.map(p=>'<div class="pd-row ord-row" data-n="'+finEsc(p.name.toLowerCase())+'" style="margin-bottom:6px"><div style="flex:1;font-size:13px;font-weight:600">'+finEsc(dn(p.name))+'</div>'
+        +'<button class="mini-btn" type="button" onclick="ordStep('+p.id+',-1)">−</button><input class="mini-input ord-in" id="ord-'+p.id+'" data-pid="'+p.id+'" type="text" inputmode="numeric" value="'+(ordItems[p.id]||'')+'" placeholder="0" style="width:56px;text-align:center" oninput="ordTotal()"><button class="mini-btn" type="button" onclick="ordStep('+p.id+',1)">+</button></div>').join('')+'</div>'; });
+  }
+  h+='<div class="fin-note" id="ord-tot" style="margin:10px 0;font-weight:700">Total: '+n+' jenis · '+tot+' pcs</div><div id="ord-msg" class="price-save-status" style="display:block;margin:6px 0"></div>'
+    +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
+    +(edit?'<button class="save-btn save-in" id="ord-save" style="flex:2" onclick="ordSave()">💾 Simpan pesanan</button>':'')
+    +(n?'<button class="add-btn" style="flex:1" onclick="ordPrint()">🖨️ Print</button>':'')+'</div>';
+  if (ordRow && n) {
+    if (ordRow.status==='pesan') h+='<button class="add-btn" style="width:100%;margin-top:8px;background:var(--b)" onclick="ordStatus(\'dikirim\')">✅ Tandai sudah dikirim</button>';
+    else if (ordRow.status==='dikirim' && ordCanEdit()) h+='<button class="mini-btn" style="width:100%;margin-top:8px" onclick="ordStatus(\'pesan\')">↩️ Buka lagi (bisa diedit)</button>';
+  }
+  if (ordRow && ordCanEdit()) h+='<button class="del-btn" style="width:100%;margin-top:10px" onclick="ordDelete()">🗑️ Hapus pesanan ini</button>';
+  document.getElementById('ord-body').innerHTML=h;
+}
+function ordFilter(){ const q=(document.getElementById('ord-q').value||'').toLowerCase(); document.querySelectorAll('.ord-row').forEach(r=>r.style.display=!q||r.dataset.n.includes(q)?'':'none'); document.querySelectorAll('.ord-cat').forEach(c=>c.style.display=[...c.querySelectorAll('.ord-row')].some(r=>r.style.display!=='none')?'':'none'); }
+function ordStep(pid,d){ const i=document.getElementById('ord-'+pid); const v=Math.max(0,(parseInt(i.value,10)||0)+d); i.value=v||''; ordTotal(); }
+function ordRead(){ const it={}; let bad=false; document.querySelectorAll('.ord-in').forEach(i=>{ const v=i.value.trim(); if(!v) return; if(!/^\d+$/.test(v)){ bad=true; return; } const n=parseInt(v,10); if(n>0) it[i.dataset.pid]=n; }); return bad?null:it; }
+function ordTotal(){ const it=ordRead(), el=document.getElementById('ord-tot'); if(!el) return; if(!it){ el.textContent='Ada angka yang tidak valid'; return; } el.textContent='Total: '+Object.keys(it).length+' jenis · '+Object.values(it).reduce((s,q)=>s+q,0)+' pcs'; }
+function ordMsg(t,ok){ const m=document.getElementById('ord-msg'); if(m){ m.textContent=t; m.className='price-save-status '+(ok?'ok':'err'); } }
+async function ordSave(){
+  const it=ordRead(); if(!it) return ordMsg('Jumlah harus angka bulat');
+  const btn=document.getElementById('ord-save'); btn.disabled=true;
+  const fail=e=>{ btn.disabled=false; ordMsg('Gagal: '+e.message); };
+  let id=ordRow&&ordRow.id;
+  if (!id) { const r=await sb.from('branch_orders').insert({order_date:ordDate,from_branch:ordFrom,to_branch:ordTo,created_by:currentUser.nama}).select('*').single(); if(r.error) return fail(r.error); ordRow=r.data; id=r.data.id; }
+  else { const r=await sb.from('branch_orders').update({updated_at:new Date().toISOString(),created_by:currentUser.nama}).eq('id',id); if(r.error) return fail(r.error); }
+  let r=await sb.from('branch_order_items').delete().eq('order_id',id); if(r.error) return fail(r.error);
+  const rows=Object.keys(it).map(pid=>({order_id:id,product_id:Number(pid),qty:it[pid]}));
+  if (rows.length) { r=await sb.from('branch_order_items').insert(rows); if(r.error) return fail(r.error); }
+  ordItems={}; rows.forEach(x=>ordItems[x.product_id]=x.qty);
+  ordRender(); ordMsg('✓ Pesanan '+ordDMY(ordDate)+' tersimpan ('+rows.length+' jenis)',true);
+}
+async function ordStatus(st){
+  if (st==='dikirim' && !confirm('Tandai pesanan ini sudah dikirim? (Stok tetap dicatat lewat Kirim Roti seperti biasa)')) return;
+  const r=await sb.from('branch_orders').update({status:st,updated_at:new Date().toISOString()}).eq('id',ordRow.id); if(r.error) return alert('Gagal: '+r.error.message);
+  ordRow.status=st; ordRender();
+}
+async function ordDelete(){ if(!confirm('Hapus pesanan '+ordDMY(ordDate)+'?')) return; const r=await sb.from('branch_orders').delete().eq('id',ordRow.id); if(r.error) return alert('Gagal: '+r.error.message); ordRow=null; ordItems={}; ordRender(); }
+async function ordPrint(){
+  const L=[], W=PRD_W, c=t=>{ const p=Math.max(0,Math.floor((W-t.length)/2)); L.push(' '.repeat(p)+t); };
+  c('PESANAN ROTI'); c((BRANCHES[ordTo]||ordTo)+' <- '+(BRANCHES[ordFrom]||ordFrom)); c(ordDay(ordDate)+', '+ordDMY(ordDate)); L.push('-'.repeat(W));
+  const cats=categories.slice().sort((a,b)=>(a.sort_order||0)-(b.sort_order||0)); let tot=0;
+  cats.forEach(cat=>{ const ps=products.filter(p=>p.category_id===cat.id && ordItems[p.id]); if(!ps.length) return; L.push(String(cat.name).toUpperCase());
+    ps.forEach(p=>{ L.push(prdLine(' '+dn(p.name).slice(0,24), ordItems[p.id]+'')); tot+=ordItems[p.id]; }); });
+  L.push('-'.repeat(W)); L.push(prdLine('TOTAL',tot+' pcs')); L.push(''); L.push('Disiapkan: ________'); L.push('Diterima : ________');
+  const n=new Date(); L.push('Dicetak '+ordDMY(finTodayWIB())+' '+n.toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'}));
+  await prdPrintRaw(prdAscii(L.join('\n'))+'\n\n\n\n','Pesanan Roti');
 }
 </script>
 <script>
