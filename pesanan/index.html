@@ -29,7 +29,17 @@ textarea{min-height:70px;resize:vertical}
 .btn.ghost{background:#fff;color:#7B2D3A;border:1px solid #7B2D3A}
 .btn.sm{padding:7px 11px;font-size:14px}
 .btn.grey{background:#999}
-.plist{max-height:220px;overflow:auto;border:1px solid #eee;border-radius:10px;margin-top:6px}
+.picker{display:flex;gap:8px;margin-top:6px;height:340px}
+.cats{width:110px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.cats button{padding:10px 8px;border:1px solid #e3d6d8;border-radius:10px;background:#fff;color:#7B2D3A;font-size:14px;text-align:left}
+.cats button.on{background:#7B2D3A;color:#fff;border-color:#7B2D3A}
+.grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;align-content:start}
+.tile{position:relative;min-height:72px;padding:10px;border:1px solid #e3d6d8;border-radius:12px;background:#fff;font-size:14px;text-align:left;color:#2a1a1d;cursor:pointer}
+.tile.on{border:2px solid #7B2D3A;background:#fbf1f3}
+.tile .q{position:absolute;top:-7px;right:-7px;background:#7B2D3A;color:#fff;border-radius:20px;min-width:24px;height:24px;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.cart{margin-top:10px;border:1px solid #eee;border-radius:10px}
+.citem{display:flex;align-items:center;padding:8px 10px;border-bottom:1px solid #f2f2f2;gap:8px}
+.citem span{flex:1;font-size:15px}
 .pitem{display:flex;align-items:center;padding:8px 10px;border-bottom:1px solid #f2f2f2;gap:8px}
 .pitem span{flex:1;font-size:15px}
 .qty{display:flex;align-items:center;gap:6px}
@@ -135,39 +145,48 @@ async function setSt(id,st){
 function acceptAlarm(){const o=orders.find(x=>x.status==='baru');if(o)setSt(o.id,'diterima')}
 
 /* ================= MODE ADMIN ================= */
-let me=null,products=[],cart={},form={branch:'melur',ful:'ambil',paid:false};
+let me=null,cats=[],off={},catSel=null,products=[],cart={},F={branch:'melur',ful:'ambil',paid:false};
 async function initAdmin(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){$('app').innerHTML='<div class="card">Login dulu di app internal, lalu buka halaman ini lagi.<br><br><a class="btn" href="../">Buka app internal</a></div>';return}
   const {data:p}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
   if(!p||!['master','manager'].includes(p.role)){$('app').innerHTML='<div class="card">Halaman ini hanya untuk Super Admin & Manager.</div>';return}
   me=p;
-  const {data:pr}=await sb.from('products').select('id,name,sort_order').eq('is_active',true).order('sort_order');
-  products=pr||[];
+  const [{data:pr},{data:ct},{data:bo}]=await Promise.all([
+    sb.from('products').select('id,name,sort_order,category_id').eq('is_active',true).order('sort_order'),
+    sb.from('categories').select('id,name').order('sort_order'),
+    sb.from('product_branch_inactive').select('product_id,branch_id')]);
+  products=pr||[];cats=ct||[];off={};(bo||[]).forEach(r=>(off[r.branch_id]=off[r.branch_id]||new Set()).add(r.product_id));
   renderAdmin();loadOrders();setInterval(loadOrders,10000);
   if(me.role==='master')loadDevices();
 }
 function renderAdmin(){
   $('app').innerHTML=`<div class="card"><h2>Kirim pesanan ke store</h2>
-  <label>Cabang</label><div class="seg" id="segB">${Object.entries(BRANCHES).map(([k,v])=>`<button data-k="${k}" class="${form.branch===k?'on':''}" onclick="form.branch='${k}';seg('segB','${k}')">${v}</button>`).join('')}</div>
+  <label>Cabang</label><div class="seg" id="segB">${Object.entries(BRANCHES).map(([k,v])=>`<button data-k="${k}" class="${F.branch===k?'on':''}" onclick="F.branch='${k}';seg('segB','${k}');renderProducts()">${v}</button>`).join('')}</div>
   <div class="row"><div><label>Nama pelanggan *</label><input id="fNm"></div><div><label>No HP</label><input id="fPh" inputmode="tel"></div></div>
-  <label>Diambil / diantar</label><div class="seg" id="segF"><button data-k="ambil" class="on" onclick="form.ful='ambil';seg('segF','ambil')">🏪 Diambil</button><button data-k="antar" onclick="form.ful='antar';seg('segF','antar')">🛵 Diantar</button></div>
-  <div class="row"><div><label>Tanggal</label><input id="fD" type="date"></div><div><label>Jam</label><input id="fT" type="time"></div></div>
-  <label>Pembayaran</label><div class="seg" id="segP"><button data-k="0" class="on" onclick="form.paid=false;seg('segP','0')">Belum bayar</button><button data-k="1" onclick="form.paid=true;seg('segP','1')">Lunas</button></div>
-  <label>Produk</label><input id="fQ" placeholder="Cari roti…" oninput="renderProducts()"><div class="plist" id="plist"></div><div class="chosen" id="chosen"></div>
+  <label>Diambil / diantar</label><div class="seg" id="segF"><button data-k="ambil" class="on" onclick="F.ful='ambil';seg('segF','ambil')">🏪 Diambil</button><button data-k="antar" onclick="F.ful='antar';seg('segF','antar')">🛵 Diantar</button></div>
+  <div class="row"><div><label>Tanggal <span id="fDtxt" class="muted"></span></label><input id="fD" type="date" onchange="dTxt()"></div><div><label>Jam</label><input id="fT" type="time"></div></div>
+  <label>Pembayaran</label><div class="seg" id="segP"><button data-k="0" class="on" onclick="F.paid=false;seg('segP','0')">Belum bayar</button><button data-k="1" onclick="F.paid=true;seg('segP','1')">Lunas</button></div>
+  <label>Produk (ketuk untuk tambah)</label><input id="fQ" placeholder="Cari roti…" oninput="renderProducts()"><div class="picker"><div class="cats" id="cats"></div><div class="grid" id="grid"></div></div><div class="cart" id="cart"></div>
   <label>Catatan / paste chat WA</label><textarea id="fN" placeholder="mis. tulisan di kue, alamat antar, dll"></textarea>
   <button class="btn full" id="sendBtn" onclick="sendOrder()">🔔 Kirim ke store</button></div>
   <h2 style="margin:16px 0 8px">Pesanan aktif</h2><div id="olist"><p class="muted">Memuat…</p></div>
   <div id="dev"></div>`;
-  const t=new Date(Date.now()+7*3600e3).toISOString();$('fD').value=t.slice(0,10);
+  const t=new Date(Date.now()+7*3600e3).toISOString();$('fD').value=t.slice(0,10);dTxt();
   renderProducts();
 }
 function seg(id,k){document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.k===k))}
+function dTxt(){const v=$('fD').value;$('fDtxt').textContent=v?'('+v.split('-').reverse().join('/')+')':''}
 function renderProducts(){
   const q=($('fQ').value||'').toLowerCase();
-  $('plist').innerHTML=products.filter(p=>p.name.toLowerCase().includes(q)).map(p=>`<div class="pitem"><span>${esc(p.name)}</span><div class="qty"><button onclick="chg(${p.id},-1)">−</button><b>${cart[p.id]||0}</b><button onclick="chg(${p.id},1)">+</button></div></div>`).join('')||'<div class="pitem muted">Tidak ketemu</div>';
+  const avail=products.filter(p=>!(off[F.branch]&&off[F.branch].has(p.id)));
+  const usedCats=cats.filter(c=>avail.some(p=>p.category_id===c.id));
+  if(catSel!==null&&!usedCats.some(c=>c.id===catSel))catSel=null;
+  $('cats').innerHTML=`<button class="${catSel===null?'on':''}" onclick="catSel=null;renderProducts()">Semua</button>`+usedCats.map(c=>`<button class="${catSel===c.id?'on':''}" onclick="catSel=${c.id};renderProducts()">${esc(c.name)}</button>`).join('');
+  const list=avail.filter(p=>(q?p.name.toLowerCase().includes(q):(catSel===null||p.category_id===catSel)));
+  $('grid').innerHTML=list.map(p=>`<div class="tile ${cart[p.id]?'on':''}" onclick="chg(${p.id},1)">${esc(p.name)}${cart[p.id]?`<span class="q">${cart[p.id]}</span>`:''}</div>`).join('')||'<div class="muted">Tidak ketemu</div>';
   const c=Object.entries(cart).filter(([,q])=>q>0);
-  $('chosen').innerHTML=c.length?'Dipilih: '+c.map(([id,q])=>`${q}× ${esc(products.find(p=>p.id==id)?.name)}`).join(', '):'';
+  $('cart').innerHTML=c.length?c.map(([id,q])=>`<div class="citem"><span>${esc(products.find(p=>p.id==id)?.name)}</span><div class="qty"><button onclick="chg(${id},-1)">−</button><b>${q}</b><button onclick="chg(${id},1)">+</button></div></div>`).join(''):'<div class="citem muted">Belum ada produk dipilih</div>';
 }
 function chg(id,d){cart[id]=Math.max(0,(cart[id]||0)+d);renderProducts()}
 async function sendOrder(){
@@ -177,11 +196,11 @@ async function sendOrder(){
   const d=$('fD').value,t=$('fT').value;
   const pickup=d?new Date(`${d}T${t||'00:00'}:00+07:00`).toISOString():null;
   $('sendBtn').disabled=true;
-  const {error}=await sb.from('store_orders').insert({branch_id:form.branch,customer_name:nm,customer_phone:$('fPh').value.trim()||null,pickup_at:pickup,fulfillment:form.ful,paid:form.paid,items,note:note||null,created_by_name:me.full_name});
+  const {error}=await sb.from('store_orders').insert({branch_id:F.branch,customer_name:nm,customer_phone:$('fPh').value.trim()||null,pickup_at:pickup,fulfillment:F.ful,paid:F.paid,items,note:note||null,created_by_name:me.full_name});
   $('sendBtn').disabled=false;
   if(error)return toast('Gagal: '+error.message);
-  toast('Terkirim ke '+BRANCHES[form.branch]+' 🔔');
-  cart={};form.ful='ambil';form.paid=false;['fNm','fPh','fT','fN','fQ'].forEach(i=>$(i).value='');seg('segF','ambil');seg('segP','0');renderProducts();loadOrders();
+  toast('Terkirim ke '+BRANCHES[F.branch]+' 🔔');
+  cart={};F.ful='ambil';F.paid=false;['fNm','fPh','fT','fN','fQ'].forEach(i=>$(i).value='');catSel=null;seg('segF','ambil');seg('segP','0');renderProducts();loadOrders();
 }
 async function loadOrders(){
   const since=new Date(Date.now()-24*3600e3).toISOString();
