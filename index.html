@@ -7673,12 +7673,12 @@ function mktAdsSave(id){
 </script>
 <script>
 // ===== PESANAN ROTI ANTAR CABANG (Delima pesan ke Melur untuk besok) =====
-let ordDate=null, ordTo='delima', ordFrom='melur', ordRow=null, ordItems={}, ordShowAll=false;
+let ordOnly=false, ordDate=null, ordTo='delima', ordFrom='melur', ordRow=null, ordItems={}, ordShowAll=false;
 function ordCanEdit(){ return !!currentUser && (currentUser.role==='master'||currentUser.role==='manager'); }
 function ordDMY(d){ return d ? d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4) : ''; }
 function ordDay(d){ return ['Min','Sen','Sel','Rab','Kam','Jum','Sab'][new Date(d+'T00:00:00Z').getUTCDay()]; }
 async function openPesanan(){
-  if (!ordDate) ordDate=addDaysStr(finTodayWIB(),1);
+  ordDate=addDaysStr(finTodayWIB(),1); ordOnly=false;
   show('pesanan'); await ordLoad();
 }
 async function ordLoad(){
@@ -7708,26 +7708,31 @@ function ordRender(){
     cats.forEach(c=>{ const ps=list.filter(p=>p.category_id===c.id && ordItems[p.id]); if(!ps.length) return;
       h+='<div class="section-label">'+finEsc(c.name)+'</div>'+ps.map(p=>'<div class="exp-row"><div class="m"><b>'+finEsc(dn(p.name))+'</b></div><span class="a">'+ordItems[p.id]+' pcs</span></div>').join(''); });
   } else {
-    h+='<input class="form-input" id="ord-q" placeholder="Cari roti..." oninput="ordFilter()" style="margin-bottom:8px">';
-    cats.forEach(c=>{ const ps=list.filter(p=>p.category_id===c.id); if(!ps.length) return;
-      h+='<div class="ord-cat"><div class="section-label">'+finEsc(c.name)+'</div>'+ps.map(p=>'<div class="pd-row ord-row" data-n="'+finEsc(p.name.toLowerCase())+'" style="margin-bottom:6px"><div style="flex:1;font-size:13px;font-weight:600">'+finEsc(dn(p.name))+'</div>'
-        +'<button class="mini-btn" type="button" onclick="ordStep('+p.id+',-1)">−</button><input class="mini-input ord-in" id="ord-'+p.id+'" data-pid="'+p.id+'" type="text" inputmode="numeric" value="'+(ordItems[p.id]||'')+'" placeholder="0" style="width:56px;text-align:center" oninput="ordTotal()"><button class="mini-btn" type="button" onclick="ordStep('+p.id+',1)">+</button></div>').join('')+'</div>'; });
+    h+='<style>.ord-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:6px}.ord-row{display:flex;align-items:center;gap:6px;background:var(--card,#fff);border:1px solid var(--border);border-radius:10px;padding:6px 8px}.ord-row.has{border-color:var(--primary,#7B2D3A);background:rgba(123,45,58,.07)}.ord-row .nm{flex:1;font-size:13px;line-height:1.25}.ord-row .nm small{display:block;color:var(--text2);font-size:11px}.ord-row .mini-btn{padding:4px 10px}.ord-cat-h{display:flex;justify-content:space-between;align-items:baseline;margin:14px 0 6px;font-weight:700;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:var(--primary,#7B2D3A);border-bottom:1px solid var(--border);padding-bottom:3px}</style>'
+      +'<div style="display:flex;gap:6px;margin-bottom:4px"><input class="form-input" id="ord-q" placeholder="Cari roti..." oninput="ordFilter()" style="flex:1;margin:0"><button class="mini-btn" id="ord-only" onclick="ordOnly=!ordOnly;this.textContent=ordOnly?\'Semua roti\':\'Yang dipesan saja\';ordFilter()">Yang dipesan saja</button></div>';
+    cats.forEach(c=>{ const ps=list.filter(p=>p.category_id===c.id).sort((a,b)=>dn(a.name).localeCompare(dn(b.name))); if(!ps.length) return;
+      h+='<div class="ord-cat"><div class="ord-cat-h"><span>'+finEsc(c.name)+'</span><small class="ord-cc" data-cat="'+c.id+'"></small></div><div class="ord-grid">'+ps.map(p=>{ const parts=dn(p.name).split(' — '); const q=ordItems[p.id]||'';
+        return '<div class="ord-row'+(q?' has':'')+'" data-cat="'+c.id+'" data-n="'+finEsc(p.name.toLowerCase())+'"><div class="nm">'+(parts.length>1?'<small>'+finEsc(parts[0])+'</small><b>'+finEsc(parts.slice(1).join(' — '))+'</b>':'<b>'+finEsc(parts[0])+'</b>')+'</div>'
+        +'<button class="mini-btn" type="button" onclick="ordStep('+p.id+',-1)">−</button><input class="mini-input ord-in" id="ord-'+p.id+'" data-pid="'+p.id+'" type="text" inputmode="numeric" value="'+q+'" placeholder="0" style="width:44px;text-align:center;font-weight:700" oninput="ordTotal()"><button class="mini-btn" type="button" onclick="ordStep('+p.id+',1)">+</button></div>'; }).join('')+'</div></div>'; });
   }
-  h+='<div class="fin-note" id="ord-tot" style="margin:10px 0;font-weight:700">Total: '+n+' jenis · '+tot+' pcs</div><div id="ord-msg" class="price-save-status" style="display:block;margin:6px 0"></div>'
+  h+='<div style="position:sticky;bottom:0;background:var(--bg,#f6f2f3);padding:8px 0 10px;margin-top:10px;border-top:1px solid var(--border);z-index:5"><div class="fin-note" id="ord-tot" style="margin:0 0 6px;font-weight:700">Total: '+n+' jenis · '+tot+' pcs</div><div id="ord-msg" class="price-save-status" style="display:block;margin:0 0 6px"></div>'
     +'<div style="display:flex;gap:6px;flex-wrap:wrap">'
     +(edit?'<button class="save-btn save-in" id="ord-save" style="flex:2" onclick="ordSave()">💾 Simpan pesanan</button>':'')
-    +(n?'<button class="add-btn" style="flex:1" onclick="ordPrint()">🖨️ Print</button>':'')+'</div>';
+    +(n?'<button class="add-btn" style="flex:1" onclick="ordPrint()">🖨️ Print</button>':'')+'</div></div>';
   if (ordRow && n) {
     if (ordRow.status==='pesan') h+='<button class="add-btn" style="width:100%;margin-top:8px;background:var(--b)" onclick="ordStatus(\'dikirim\')">✅ Tandai sudah dikirim</button>';
     else if (ordRow.status==='dikirim' && ordCanEdit()) h+='<button class="mini-btn" style="width:100%;margin-top:8px" onclick="ordStatus(\'pesan\')">↩️ Buka lagi (bisa diedit)</button>';
   }
   if (ordRow && ordCanEdit()) h+='<button class="del-btn" style="width:100%;margin-top:10px" onclick="ordDelete()">🗑️ Hapus pesanan ini</button>';
-  document.getElementById('ord-body').innerHTML=h;
+  document.getElementById('ord-body').innerHTML=h; if (edit) ordTotal();
 }
-function ordFilter(){ const q=(document.getElementById('ord-q').value||'').toLowerCase(); document.querySelectorAll('.ord-row').forEach(r=>r.style.display=!q||r.dataset.n.includes(q)?'':'none'); document.querySelectorAll('.ord-cat').forEach(c=>c.style.display=[...c.querySelectorAll('.ord-row')].some(r=>r.style.display!=='none')?'':'none'); }
+function ordFilter(){ const q=(document.getElementById('ord-q').value||'').toLowerCase(); document.querySelectorAll('.ord-row').forEach(r=>{ const v=parseInt((r.querySelector('.ord-in')||{}).value,10)||0; r.style.display=(!q||r.dataset.n.includes(q))&&(!ordOnly||v>0)?'':'none'; }); document.querySelectorAll('.ord-cat').forEach(c=>c.style.display=[...c.querySelectorAll('.ord-row')].some(r=>r.style.display!=='none')?'':'none'); }
 function ordStep(pid,d){ const i=document.getElementById('ord-'+pid); const v=Math.max(0,(parseInt(i.value,10)||0)+d); i.value=v||''; ordTotal(); }
 function ordRead(){ const it={}; let bad=false; document.querySelectorAll('.ord-in').forEach(i=>{ const v=i.value.trim(); if(!v) return; if(!/^\d+$/.test(v)){ bad=true; return; } const n=parseInt(v,10); if(n>0) it[i.dataset.pid]=n; }); return bad?null:it; }
-function ordTotal(){ const it=ordRead(), el=document.getElementById('ord-tot'); if(!el) return; if(!it){ el.textContent='Ada angka yang tidak valid'; return; } el.textContent='Total: '+Object.keys(it).length+' jenis · '+Object.values(it).reduce((s,q)=>s+q,0)+' pcs'; }
+function ordTotal(){ const it=ordRead(), el=document.getElementById('ord-tot');
+  document.querySelectorAll('.ord-in').forEach(i=>{ const r=i.closest('.ord-row'); if(r) r.classList.toggle('has',(parseInt(i.value,10)||0)>0); });
+  document.querySelectorAll('.ord-cc').forEach(c=>{ let n=0; document.querySelectorAll('.ord-row[data-cat="'+c.dataset.cat+'"] .ord-in').forEach(i=>n+=parseInt(i.value,10)||0); c.textContent=n?n+' pcs':''; });
+  if(!el) return; if(!it){ el.textContent='Ada angka yang tidak valid'; return; } el.textContent='Total: '+Object.keys(it).length+' jenis · '+Object.values(it).reduce((s,q)=>s+q,0)+' pcs'; }
 function ordMsg(t,ok){ const m=document.getElementById('ord-msg'); if(m){ m.textContent=t; m.className='price-save-status '+(ok?'ok':'err'); } }
 async function ordSave(){
   const it=ordRead(); if(!it) return ordMsg('Jumlah harus angka bulat');
