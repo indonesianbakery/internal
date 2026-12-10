@@ -2328,13 +2328,15 @@ function renderOverview(filter='') {
 
   if (sortMode==='cat' || sortMode==='manual') {
     const catList = sortMode==='manual'
-      ? manualCatOrder.map(id=>categories.find(c=>c.id===id)).filter(Boolean)
+      ? manualCatOrder.map(id=>categories.find(c=>c.id===id)).filter(Boolean).concat(categories.filter(c=>!manualCatOrder.includes(c.id)))
       : categories;
     const editing = sortMode==='manual' && manualEditMode;
     const nameInCat = (cat) => {
+      const def = products.filter(p=>p.category_id===cat.id && isOn(p)).map(p=>p.name);
       let arr = sortMode==='manual' && manualItemOrder[cat.id]
-        ? manualItemOrder[cat.id].filter(n=>stockNow[n]!==undefined)
-        : products.filter(p=>p.category_id===cat.id && isOn(p)).map(p=>p.name).filter(n=>stockNow[n]!==undefined);
+        ? manualItemOrder[cat.id].filter(n=>def.includes(n)).concat(def.filter(n=>!manualItemOrder[cat.id].includes(n)))
+        : def;
+      arr = arr.filter(n=>stockNow[n]!==undefined);
       arr = arr.filter(n=>n.toLowerCase().includes(filter.toLowerCase()));
       if (ovFilter!=='all') arr = arr.filter(n=>statusOf(stockNow[n].now)===ovFilter);
       return arr;
