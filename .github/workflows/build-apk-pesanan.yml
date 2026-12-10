@@ -1,0 +1,25 @@
+name: Build APK Pesanan
+on:
+  workflow_dispatch:
+  push:
+    paths: ['app-pesanan/**', '.github/workflows/build-apk-pesanan.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - run: gradle -p app-pesanan :app:assembleRelease
+      - run: cp app-pesanan/app/build/outputs/apk/release/app-release.apk IB-Pesanan.apk
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: pesanan-v${{ github.run_number }}
+          name: IB Pesanan v${{ github.run_number }}
+          files: IB-Pesanan.apk
+          make_latest: true

@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Pesanan — Indonesian Bakery</title>
+<meta name="theme-color" content="#7B2D3A">
+<link rel="icon" href="../icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,system-ui,Segoe UI,Roboto,sans-serif}
+body{background:#f6f1f2;color:#2a1a1d;min-height:100vh}
+.top{background:#7B2D3A;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+.top h1{font-size:18px;flex:1}
+.top .dot{width:10px;height:10px;border-radius:50%;background:#7CFC9A}
+.top .dot.off{background:#ff6b6b}
+.wrap{max-width:720px;margin:0 auto;padding:14px}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+h2{font-size:16px;margin-bottom:10px;color:#7B2D3A}
+label{display:block;font-size:13px;color:#6b5a5d;margin:10px 0 4px}
+input,select,textarea{width:100%;padding:11px;border:1px solid #ddd;border-radius:10px;font-size:16px;background:#fff}
+textarea{min-height:70px;resize:vertical}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.seg{display:flex;border:1px solid #7B2D3A;border-radius:10px;overflow:hidden}
+.seg button{flex:1;padding:10px;border:0;background:#fff;color:#7B2D3A;font-size:15px}
+.seg button.on{background:#7B2D3A;color:#fff}
+.btn{display:inline-block;padding:12px 16px;border:0;border-radius:10px;background:#7B2D3A;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+.btn.full{width:100%;margin-top:14px}
+.btn.ghost{background:#fff;color:#7B2D3A;border:1px solid #7B2D3A}
+.btn.sm{padding:7px 11px;font-size:14px}
+.btn.grey{background:#999}
+.plist{max-height:220px;overflow:auto;border:1px solid #eee;border-radius:10px;margin-top:6px}
+.pitem{display:flex;align-items:center;padding:8px 10px;border-bottom:1px solid #f2f2f2;gap:8px}
+.pitem span{flex:1;font-size:15px}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{width:32px;height:32px;border-radius:8px;border:1px solid #7B2D3A;background:#fff;color:#7B2D3A;font-size:18px}
+.qty b{min-width:22px;text-align:center}
+.chosen{margin-top:8px;font-size:14px;color:#7B2D3A}
+.ord{border-left:6px solid #ccc}
+.ord.baru{border-color:#e53935}.ord.diterima{border-color:#fb8c00}.ord.diproses{border-color:#fdd835}.ord.siap{border-color:#43a047}.ord.selesai,.ord.batal{opacity:.55}
+.ord .h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.ord .nm{font-size:18px;font-weight:700}
+.badge{display:inline-block;padding:3px 8px;border-radius:20px;font-size:12px;font-weight:700;margin:2px 4px 2px 0;background:#eee}
+.b-lunas{background:#d6f5dc;color:#1b6b2a}.b-belum{background:#ffe0e0;color:#b00020}
+.b-st{background:#7B2D3A;color:#fff}
+.items{margin:8px 0;font-size:16px;line-height:1.5}
+.meta{font-size:14px;color:#6b5a5d;line-height:1.5}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.muted{color:#8a7a7d;font-size:14px}
+#alarm{position:fixed;inset:0;background:#c62828;color:#fff;z-index:50;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;animation:fl 1s infinite}
+@keyframes fl{50%{background:#7B2D3A}}
+#alarm .big{font-size:42px;font-weight:900;margin-bottom:10px}
+#alarm .who{font-size:26px;font-weight:700;margin:8px 0}
+#alarm .its{font-size:20px;margin:10px 0 24px;white-space:pre-line}
+#alarm button{background:#fff;color:#c62828;font-size:28px;font-weight:900;padding:22px 50px;border-radius:18px;border:0}
+#start{position:fixed;inset:0;background:#7B2D3A;color:#fff;z-index:60;display:none;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;gap:16px}
+#start button{background:#fff;color:#7B2D3A;font-size:22px;font-weight:800;padding:18px 34px;border-radius:16px;border:0}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:10px;z-index:70;display:none}
+</style>
+</head>
+<body>
+<div class="top"><h1 id="title">Pesanan</h1><span class="dot" id="dot"></span></div>
+<div class="wrap" id="app"><p class="muted">Memuat…</p></div>
+
+<div id="alarm"><div class="big">🔔 PESANAN BARU</div><div class="who" id="aWho"></div><div class="its" id="aIts"></div><button onclick="acceptAlarm()">TERIMA</button></div>
+<div id="start"><div style="font-size:24px;font-weight:800">Layar Pesanan Store</div><div>Ketuk tombol di bawah supaya alarm bisa bunyi.<br>Biarkan halaman ini tetap terbuka &amp; layar menyala.</div><button onclick="startStore()">Mulai terima pesanan</button></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const SUPABASE_URL='https://usfehuwxyvqvjhveeoxx.supabase.co';
+const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVzZmVodXd4eXZxdmpodmVlb3h4Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzNDg1MzcsImV4cCI6MjA5NjkyNDUzN30.8zEUKF1qcBUXyGu3a50k2v92UbdXKbZ2xhJnb2blobY';
+const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
+const BRANCHES={melur:'Jl. Melur',delima:'Jl. Delima'};
+const ST={baru:'Baru',diterima:'Diterima',diproses:'Diproses',siap:'Siap',selesai:'Selesai',batal:'Batal'};
+const NEXT={diterima:['diproses','Mulai proses'],diproses:['siap','Pesanan siap'],siap:['selesai','Selesai']};
+const IN_APP=!!window.IBApp;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',2500)}
+function fmt(ts){if(!ts)return'-';const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Jakarta',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}).formatToParts(new Date(ts));const g=t=>p.find(x=>x.type===t).value;return `${g('day')}/${g('month')}/${g('year')} ${g('hour')}:${g('minute')}`}
+function itemsText(o){return (o.items||[]).map(i=>`${i.qty}× ${i.name}`).join('\n')}
+function waLink(ph){let d=String(ph||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);return 'https://wa.me/'+d}
+function orderCard(o,store){
+  const nx=NEXT[o.status];
+  return `<div class="card ord ${o.status}"><div class="h"><div><div class="nm">#${o.id} ${esc(o.customer_name)}</div>
+  <span class="badge b-st">${ST[o.status]}</span><span class="badge ${o.paid?'b-lunas':'b-belum'}">${o.paid?'LUNAS':'BELUM BAYAR'}</span><span class="badge">${o.fulfillment==='antar'?'🛵 Diantar':'🏪 Diambil'}</span>${store?'':`<span class="badge">${BRANCHES[o.branch_id]||o.branch_id}</span>`}</div></div>
+  <div class="items">${esc(itemsText(o)).replace(/\n/g,'<br>')||'<span class="muted">(tanpa daftar produk)</span>'}</div>
+  ${o.note?`<div class="meta">📝 ${esc(o.note).replace(/\n/g,'<br>')}</div>`:''}
+  <div class="meta">⏰ ${o.fulfillment==='antar'?'Antar':'Ambil'}: <b>${fmt(o.pickup_at)}</b>${o.customer_phone?` · 📞 <a href="${waLink(o.customer_phone)}" target="_blank">${esc(o.customer_phone)}</a>`:''}<br>Dikirim ${fmt(o.created_at)}${o.created_by_name?' oleh '+esc(o.created_by_name):''}</div>
+  <div class="acts">${store?(o.status==='baru'?`<button class="btn" onclick="setSt(${o.id},'diterima')">TERIMA</button>`:nx?`<button class="btn" onclick="setSt(${o.id},'${nx[0]}')">${nx[1]}</button>`:''):
+   (!['selesai','batal'].includes(o.status)?`<button class="btn sm ghost" onclick="cancelOrder(${o.id})">Batalkan</button>`:'')}</div></div>`;
+}
+
+/* ================= MODE STORE ================= */
+const KEY=new URLSearchParams(location.hash.slice(1)).get('toko');
+let orders=[],ctx=null,sirenT=null,wake=null,pollT=null;
+function siren(on){
+  if(IN_APP)return; // di app Android, alarm dibunyikan oleh app
+  if(on&&!sirenT){
+    if(!ctx)ctx=new (window.AudioContext||window.webkitAudioContext)();
+    let hi=true;
+    const beep=()=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='square';o.frequency.value=hi?1000:750;hi=!hi;g.gain.value=1;o.connect(g).connect(ctx.destination);o.start();o.stop(ctx.currentTime+0.38);if(navigator.vibrate)navigator.vibrate(350)};
+    beep();sirenT=setInterval(beep,420);
+  }else if(!on&&sirenT){clearInterval(sirenT);sirenT=null}
+}
+async function keepAwake(){try{if('wakeLock' in navigator){wake=await navigator.wakeLock.request('screen')}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(KEY&&document.visibilityState==='visible')keepAwake()});
+function startStore(){
+  $('start').style.display='none';
+  try{ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.resume()}catch(e){}
+  keepAwake();poll();pollT=setInterval(poll,5000);
+}
+async function poll(){
+  const {data,error}=await sb.rpc('store_orders_poll',{p_key:KEY});
+  $('dot').classList.toggle('off',!!error);
+  if(error){if(/invalid key/.test(error.message)){$('app').innerHTML='<div class="card">Link store ini sudah tidak berlaku. Minta link baru ke admin.</div>';clearInterval(pollT)}return}
+  orders=data||[];renderStore();
+}
+function renderStore(){
+  if(orders[0])$('title').textContent='Pesanan · '+(BRANCHES[orders[0].branch_id]||'');
+  const act=orders.filter(o=>!['selesai','batal'].includes(o.status)).sort((a,b)=>new Date(a.pickup_at||a.created_at)-new Date(b.pickup_at||b.created_at));
+  const done=orders.filter(o=>['selesai','batal'].includes(o.status));
+  $('app').innerHTML=(act.length?act.map(o=>orderCard(o,true)).join(''):'<div class="card muted">Belum ada pesanan aktif. Halaman ini otomatis bunyi kalau ada pesanan baru 🔔</div>')
+   +(done.length?'<h2 style="margin:16px 0 8px">Selesai (12 jam terakhir)</h2>'+done.map(o=>orderCard(o,true)).join(''):'');
+  const nw=act.filter(o=>o.status==='baru');
+  if(nw.length&&!IN_APP){const o=nw[0];$('aWho').textContent=`#${o.id} ${o.customer_name}${nw.length>1?` (+${nw.length-1} lagi)`:''}`;$('aIts').textContent=itemsText(o)+'\n'+(o.fulfillment==='antar'?'Antar ':'Ambil ')+fmt(o.pickup_at);$('alarm').style.display='flex';siren(true)}
+  else{$('alarm').style.display='none';siren(false)}
+}
+async function setSt(id,st){
+  const {error}=await sb.rpc('store_order_set_status',{p_key:KEY,p_id:id,p_status:st});
+  if(error)return toast('Gagal: '+error.message);
+  if(IN_APP&&window.IBApp.refresh)window.IBApp.refresh();
+  poll();
+}
+function acceptAlarm(){const o=orders.find(x=>x.status==='baru');if(o)setSt(o.id,'diterima')}
+
+/* ================= MODE ADMIN ================= */
+let me=null,products=[],cart={},form={branch:'melur',ful:'ambil',paid:false};
+async function initAdmin(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){$('app').innerHTML='<div class="card">Login dulu di app internal, lalu buka halaman ini lagi.<br><br><a class="btn" href="../">Buka app internal</a></div>';return}
+  const {data:p}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
+  if(!p||!['master','manager'].includes(p.role)){$('app').innerHTML='<div class="card">Halaman ini hanya untuk Super Admin & Manager.</div>';return}
+  me=p;
+  const {data:pr}=await sb.from('products').select('id,name,sort_order').eq('is_active',true).order('sort_order');
+  products=pr||[];
+  renderAdmin();loadOrders();setInterval(loadOrders,10000);
+  if(me.role==='master')loadDevices();
+}
+function renderAdmin(){
+  $('app').innerHTML=`<div class="card"><h2>Kirim pesanan ke store</h2>
+  <label>Cabang</label><div class="seg" id="segB">${Object.entries(BRANCHES).map(([k,v])=>`<button data-k="${k}" class="${form.branch===k?'on':''}" onclick="form.branch='${k}';seg('segB','${k}')">${v}</button>`).join('')}</div>
+  <div class="row"><div><label>Nama pelanggan *</label><input id="fNm"></div><div><label>No HP</label><input id="fPh" inputmode="tel"></div></div>
+  <label>Diambil / diantar</label><div class="seg" id="segF"><button data-k="ambil" class="on" onclick="form.ful='ambil';seg('segF','ambil')">🏪 Diambil</button><button data-k="antar" onclick="form.ful='antar';seg('segF','antar')">🛵 Diantar</button></div>
+  <div class="row"><div><label>Tanggal</label><input id="fD" type="date"></div><div><label>Jam</label><input id="fT" type="time"></div></div>
+  <label>Pembayaran</label><div class="seg" id="segP"><button data-k="0" class="on" onclick="form.paid=false;seg('segP','0')">Belum bayar</button><button data-k="1" onclick="form.paid=true;seg('segP','1')">Lunas</button></div>
+  <label>Produk</label><input id="fQ" placeholder="Cari roti…" oninput="renderProducts()"><div class="plist" id="plist"></div><div class="chosen" id="chosen"></div>
+  <label>Catatan / paste chat WA</label><textarea id="fN" placeholder="mis. tulisan di kue, alamat antar, dll"></textarea>
+  <button class="btn full" id="sendBtn" onclick="sendOrder()">🔔 Kirim ke store</button></div>
+  <h2 style="margin:16px 0 8px">Pesanan aktif</h2><div id="olist"><p class="muted">Memuat…</p></div>
+  <div id="dev"></div>`;
+  const t=new Date(Date.now()+7*3600e3).toISOString();$('fD').value=t.slice(0,10);
+  renderProducts();
+}
+function seg(id,k){document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.k===k))}
+function renderProducts(){
+  const q=($('fQ').value||'').toLowerCase();
+  $('plist').innerHTML=products.filter(p=>p.name.toLowerCase().includes(q)).map(p=>`<div class="pitem"><span>${esc(p.name)}</span><div class="qty"><button onclick="chg(${p.id},-1)">−</button><b>${cart[p.id]||0}</b><button onclick="chg(${p.id},1)">+</button></div></div>`).join('')||'<div class="pitem muted">Tidak ketemu</div>';
+  const c=Object.entries(cart).filter(([,q])=>q>0);
+  $('chosen').innerHTML=c.length?'Dipilih: '+c.map(([id,q])=>`${q}× ${esc(products.find(p=>p.id==id)?.name)}`).join(', '):'';
+}
+function chg(id,d){cart[id]=Math.max(0,(cart[id]||0)+d);renderProducts()}
+async function sendOrder(){
+  const nm=$('fNm').value.trim();if(!nm)return toast('Isi nama pelanggan dulu');
+  const items=Object.entries(cart).filter(([,q])=>q>0).map(([id,q])=>({product_id:+id,name:products.find(p=>p.id==id)?.name,qty:q}));
+  const note=$('fN').value.trim();if(!items.length&&!note)return toast('Pilih produk atau isi catatan');
+  const d=$('fD').value,t=$('fT').value;
+  const pickup=d?new Date(`${d}T${t||'00:00'}:00+07:00`).toISOString():null;
+  $('sendBtn').disabled=true;
+  const {error}=await sb.from('store_orders').insert({branch_id:form.branch,customer_name:nm,customer_phone:$('fPh').value.trim()||null,pickup_at:pickup,fulfillment:form.ful,paid:form.paid,items,note:note||null,created_by_name:me.full_name});
+  $('sendBtn').disabled=false;
+  if(error)return toast('Gagal: '+error.message);
+  toast('Terkirim ke '+BRANCHES[form.branch]+' 🔔');
+  cart={};form.ful='ambil';form.paid=false;['fNm','fPh','fT','fN','fQ'].forEach(i=>$(i).value='');seg('segF','ambil');seg('segP','0');renderProducts();loadOrders();
+}
+async function loadOrders(){
+  const since=new Date(Date.now()-24*3600e3).toISOString();
+  const {data,error}=await sb.from('store_orders').select('*').or(`status.in.(baru,diterima,diproses,siap),updated_at.gt.${since}`).order('created_at',{ascending:false}).limit(60);
+  $('dot').classList.toggle('off',!!error);
+  if(!$('olist'))return;
+  $('olist').innerHTML=error?'<p class="muted">Gagal memuat</p>':(data.length?data.map(o=>orderCard(o,false)).join(''):'<p class="muted">Belum ada pesanan.</p>');
+}
+async function cancelOrder(id){if(!confirm('Batalkan pesanan #'+id+'?'))return;const {error}=await sb.from('store_orders').update({status:'batal',updated_at:new Date().toISOString()}).eq('id',id);if(error)toast('Gagal: '+error.message);loadOrders()}
+async function loadDevices(){
+  const {data}=await sb.rpc('get_order_device_links');
+  const base=location.origin+location.pathname;
+  $('dev').innerHTML=`<h2 style="margin:16px 0 8px">HP Store (hanya Super Admin)</h2>`+(data||[]).map(d=>{const link=base+'#toko='+d.device_key;const on=d.last_seen&&Date.now()-new Date(d.last_seen)<30000;
+   return `<div class="card"><b>${BRANCHES[d.branch_id]||d.branch_id}</b> <span class="badge ${on?'b-lunas':'b-belum'}">${on?'ONLINE':'offline'}</span><div class="meta">Terakhir aktif: ${fmt(d.last_seen)}</div>
+   <div class="acts"><button class="btn sm" onclick="navigator.clipboard.writeText('${link}');toast('Link disalin')">Salin link</button><a class="btn sm ghost" target="_blank" href="https://wa.me/?text=${encodeURIComponent(link)}">Kirim via WA</a><button class="btn sm grey" onclick="resetKey('${d.branch_id}')">Ganti link</button></div></div>`}).join('')
+   +'<p class="muted">Link ini rahasia: siapa pun yang punya link bisa lihat pesanan cabang itu. Kalau bocor, tekan "Ganti link".</p>';
+}
+async function resetKey(b){if(!confirm('Ganti link store '+BRANCHES[b]+'? Link lama langsung tidak berlaku.'))return;await sb.rpc('reset_order_device_key',{p_branch:b});loadDevices()}
+
+/* ================= START ================= */
+if(KEY){ if(IN_APP)startStore(); else $('start').style.display='flex'; }
+else initAdmin();
+</script>
+</body>
+</html>
