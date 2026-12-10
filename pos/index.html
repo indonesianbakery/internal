@@ -698,6 +698,10 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
     <button class="sheet-close" onclick="closeSheet('sheet-po-form')">✕</button>
     <div class="sheet-title">📝 Pesanan Baru</div>
     <div class="sheet-sub" id="po-form-sub"></div>
+    <div class="form-row" style="display:flex;gap:8px;">
+      <div style="flex:1.3;"><label class="form-lbl">Jenis</label><select class="form-inp" id="po-kind" onchange="poKind(true)"><option value="preorder">📅 Pre-Order</option><option value="pesanan">🔔 Pesanan WA/Ojol (langsung ke store)</option></select></div>
+      <div style="flex:1;" id="po-ful-wrap" class="hidden"><label class="form-lbl">Diambil / diantar</label><select class="form-inp" id="po-ful"><option value="ambil">🏪 Diambil</option><option value="antar">🛵 Diantar</option><option value="ojol">🏍️ Ojol</option></select></div>
+    </div>
     <div class="form-row" style="position:relative;"><label class="form-lbl">Nama pelanggan * <span style="font-weight:600;color:var(--text2);font-size:11px;">(ketik buat cari di kontak)</span></label><input class="form-inp" id="po-name" autocomplete="off" oninput="poSug(this.value)" onfocus="poSug(this.value)" onblur="setTimeout(()=>poSugHide(),200)"><div id="po-sug" class="po-sug hidden"></div></div>
     <div class="form-row" style="position:relative;"><label class="form-lbl">No. WA</label><input class="form-inp" id="po-phone" inputmode="tel" placeholder="08xx" autocomplete="off" oninput="poSug(this.value,true)" onblur="setTimeout(()=>poSugHide(),200)"><div id="po-sug2" class="po-sug hidden"></div></div>
     <div class="form-row" style="display:flex;gap:8px;">
@@ -2180,14 +2184,27 @@ function openPoForm(){
     document.getElementById('po-date').value = poDay(e.pickup_at);
     document.getElementById('po-time').value = new Date(e.pickup_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'});
     document.getElementById('po-date').min = '';
+    document.getElementById('po-kind').value = e.order_kind||'preorder';
+    document.getElementById('po-ful').value = e.fulfillment||'ambil';
     e._filled = true;
   } else if(!e){
     ['po-name','po-phone','po-note','po-dp'].forEach(id=>document.getElementById(id).value='');
     const tm = new Date(Date.now()+86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
     document.getElementById('po-date').value = tm; document.getElementById('po-date').min = todayJkt();
+    document.getElementById('po-kind').value = 'preorder'; document.getElementById('po-ful').value = 'ambil';
   }
+  poKind(false);
   document.getElementById('po-form-sub').textContent = cart.reduce((t,c)=>t+c.qty,0)+' item · Total '+rp(calcGrandTotal());
   poCalc(); closeSheet('sheet-cart'); openSheet('sheet-po-form'); if(!custList) loadCustomers();
+}
+function poKind(changed){
+  const k = document.getElementById('po-kind').value;
+  document.getElementById('po-ful-wrap').classList.toggle('hidden', k!=='pesanan');
+  if(changed && !poEdit){
+    const d = k==='pesanan' ? todayJkt() : new Date(Date.now()+86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
+    document.getElementById('po-date').value = d;
+    if(k==='pesanan') document.getElementById('po-time').value = new Date(Date.now()+3600000).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'});
+  }
 }
 function poCalc(){ const dp = parseMoney(document.getElementById('po-dp').value||'0')||0; const r = calcGrandTotal()-dp; document.getElementById('po-rest').textContent = r<0 ? 'DP kelebihan' : rp(r); }
 async function savePreorder(){
@@ -2202,6 +2219,7 @@ async function savePreorder(){
   const row = { branch_id: currentBranch, customer_name: name, phone: document.getElementById('po-phone').value.trim()||null,
     pickup_at: new Date(d+'T'+tm+':00+07:00').toISOString(), note: document.getElementById('po-note').value.trim()||null,
     items: cart.map(c=>({ product_id:c.product_id, name:c.name, qty:c.qty, price:c.price, item_discount:c.item_discount||0, is_gift:!!c.is_gift, gift_reason:c.gift_reason||null })),
+    order_kind: document.getElementById('po-kind').value, fulfillment: document.getElementById('po-ful').value,
     discount_total: discountTotal||0, total, dp, dp_method: dp>0 ? document.getElementById('po-dp-m').value : null,
     dp_shift_id: dp>0 ? (e && !dpChanged ? e.dp_shift_id : (currentShift ? currentShift.id : null)) : null, created_by: currentUser.nama };
   try{ const cr = await sb.rpc('upsert_customer', { p_name: row.customer_name, p_phone: row.phone, p_branch: currentBranch, p_by: currentUser.nama }); if(!cr.error && cr.data) row.customer_id = cr.data; custList = null; }catch(_){}
@@ -2218,7 +2236,7 @@ async function savePreorder(){
   btn.disabled = false;
   if(error){ toast('Gagal simpan pesanan: '+error.message); return; }
   cart = []; discountTotal = 0; poEdit = null; updateCartBar();
-  closeSheet('sheet-po-form'); toast('✅ Pesanan #'+data.id+(e?' diperbarui':' tersimpan')+(dp>0&&dpChanged?' · DP '+rp(dp)+' masuk shift ini':''));
+  closeSheet('sheet-po-form'); toast('✅ Pesanan #'+data.id+(e?' diperbarui':' tersimpan')+(row.order_kind==='pesanan'?' · 🔔 dikirim ke store':'')+(dp>0&&dpChanged?' · DP '+rp(dp)+' masuk shift ini':''));
   loadPoBadge();
 }
 async function openPreorders(){ openSheet('sheet-po'); document.getElementById('po-list').innerHTML = '<div class="prod-empty">Memuat...</div>'; await renderPreorders(); }

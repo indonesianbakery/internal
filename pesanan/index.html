@@ -82,6 +82,7 @@ const SUPABASE_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSI
 const sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:'implicit'}});
 const BRANCHES={melur:'Jl. Melur',delima:'Jl. Delima'};
 const ST={baru:'Baru',diterima:'Diterima',diproses:'Diproses',siap:'Siap',selesai:'Selesai',batal:'Batal'};
+const FUL={ambil:['🏪 Diambil','Ambil'],antar:['🛵 Diantar','Antar'],ojol:['🏍️ Ojol','Ojol jemput']};
 const NEXT={diterima:['diproses','Mulai proses'],diproses:['siap','Pesanan siap'],siap:['selesai','Selesai']};
 const IN_APP=!!window.IBApp;
 const $=id=>document.getElementById(id);
@@ -93,10 +94,10 @@ function waLink(ph){let d=String(ph||'').replace(/\D/g,'');if(d.startsWith('0'))
 function orderCard(o,store){
   const nx=NEXT[o.status];
   return `<div class="card ord ${o.status}"><div class="h"><div><div class="nm">#${o.id} ${esc(o.customer_name)}</div>
-  <span class="badge b-st">${ST[o.status]}</span><span class="badge ${o.paid?'b-lunas':'b-belum'}">${o.paid?'LUNAS':'BELUM BAYAR'}</span><span class="badge">${o.fulfillment==='antar'?'🛵 Diantar':'🏪 Diambil'}</span>${store?'':`<span class="badge">${BRANCHES[o.branch_id]||o.branch_id}</span>`}</div></div>
+  <span class="badge b-st">${ST[o.status]}</span><span class="badge ${o.paid?'b-lunas':'b-belum'}">${o.paid?'LUNAS':'BELUM BAYAR'}</span><span class="badge">${(FUL[o.fulfillment]||FUL.ambil)[0]}</span>${store?'':`<span class="badge">${BRANCHES[o.branch_id]||o.branch_id}</span>`}</div></div>
   <div class="items">${esc(itemsText(o)).replace(/\n/g,'<br>')||'<span class="muted">(tanpa daftar produk)</span>'}</div>
   ${o.note?`<div class="meta">📝 ${esc(o.note).replace(/\n/g,'<br>')}</div>`:''}
-  <div class="meta">⏰ ${o.fulfillment==='antar'?'Antar':'Ambil'}: <b>${fmt(o.pickup_at)}</b>${o.customer_phone?` · 📞 <a href="${waLink(o.customer_phone)}" target="_blank">${esc(o.customer_phone)}</a>`:''}<br>Dikirim ${fmt(o.created_at)}${o.created_by_name?' oleh '+esc(o.created_by_name):''}</div>
+  <div class="meta">⏰ ${(FUL[o.fulfillment]||FUL.ambil)[1]}: <b>${fmt(o.pickup_at)}</b>${o.customer_phone?` · 📞 <a href="${waLink(o.customer_phone)}" target="_blank">${esc(o.customer_phone)}</a>`:''}<br>Dikirim ${fmt(o.created_at)}${o.created_by_name?' oleh '+esc(o.created_by_name):''}</div>
   <div class="acts">${store?(o.status==='baru'?`<button class="btn" onclick="setSt(${o.id},'diterima')">TERIMA</button>`:nx?`<button class="btn" onclick="setSt(${o.id},'${nx[0]}')">${nx[1]}</button>`:''):
    (!['selesai','batal'].includes(o.status)?`<button class="btn sm ghost" onclick="cancelOrder(${o.id})">Batalkan</button>`:'')}</div></div>`;
 }
@@ -133,7 +134,7 @@ function renderStore(){
   $('app').innerHTML=(act.length?act.map(o=>orderCard(o,true)).join(''):'<div class="card muted">Belum ada pesanan aktif. Halaman ini otomatis bunyi kalau ada pesanan baru 🔔</div>')
    +(done.length?'<h2 style="margin:16px 0 8px">Selesai (12 jam terakhir)</h2>'+done.map(o=>orderCard(o,true)).join(''):'');
   const nw=act.filter(o=>o.status==='baru');
-  if(nw.length&&!IN_APP){const o=nw[0];$('aWho').textContent=`#${o.id} ${o.customer_name}${nw.length>1?` (+${nw.length-1} lagi)`:''}`;$('aIts').textContent=itemsText(o)+'\n'+(o.fulfillment==='antar'?'Antar ':'Ambil ')+fmt(o.pickup_at);$('alarm').style.display='flex';siren(true)}
+  if(nw.length&&!IN_APP){const o=nw[0];$('aWho').textContent=`#${o.id} ${o.customer_name}${nw.length>1?` (+${nw.length-1} lagi)`:''}`;$('aIts').textContent=itemsText(o)+'\n'+(FUL[o.fulfillment]||FUL.ambil)[1]+' '+fmt(o.pickup_at);$('alarm').style.display='flex';siren(true)}
   else{$('alarm').style.display='none';siren(false)}
 }
 async function setSt(id,st){
@@ -164,7 +165,7 @@ function renderAdmin(){
   $('app').innerHTML=`<div class="card"><h2>Kirim pesanan ke store</h2>
   <label>Cabang</label><div class="seg" id="segB">${Object.entries(BRANCHES).map(([k,v])=>`<button data-k="${k}" class="${F.branch===k?'on':''}" onclick="F.branch='${k}';seg('segB','${k}');renderProducts()">${v}</button>`).join('')}</div>
   <div class="row"><div><label>Nama pelanggan *</label><input id="fNm"></div><div><label>No HP</label><input id="fPh" inputmode="tel"></div></div>
-  <label>Diambil / diantar</label><div class="seg" id="segF"><button data-k="ambil" class="on" onclick="F.ful='ambil';seg('segF','ambil')">🏪 Diambil</button><button data-k="antar" onclick="F.ful='antar';seg('segF','antar')">🛵 Diantar</button></div>
+  <label>Diambil / diantar</label><div class="seg" id="segF"><button data-k="ambil" class="on" onclick="F.ful='ambil';seg('segF','ambil')">🏪 Diambil</button><button data-k="antar" onclick="F.ful='antar';seg('segF','antar')">🛵 Diantar</button><button data-k="ojol" onclick="F.ful='ojol';seg('segF','ojol')">🏍️ Ojol</button></div>
   <div class="row"><div><label>Tanggal <span id="fDtxt" class="muted"></span></label><input id="fD" type="date" onchange="dTxt()"></div><div><label>Jam</label><input id="fT" type="time"></div></div>
   <label>Pembayaran</label><div class="seg" id="segP"><button data-k="0" class="on" onclick="F.paid=false;seg('segP','0')">Belum bayar</button><button data-k="1" onclick="F.paid=true;seg('segP','1')">Lunas</button></div>
   <label>Produk (ketuk untuk tambah)</label><input id="fQ" placeholder="Cari roti…" oninput="renderProducts()"><div class="picker"><div class="cats" id="cats"></div><div class="grid" id="grid"></div></div><div class="cart" id="cart"></div>
