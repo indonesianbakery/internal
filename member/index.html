@@ -93,7 +93,7 @@ $('br').onchange=()=>{try{localStorage.setItem('ib_member_br',$('br').value)}cat
 
 function show(t){
   tabNow=t;
-  const tb=[['cari','Cari'],['semua','Semua member'],['voucher','Voucher'],['online','Order online'],['ultah','Ultah'],['qr','QR daftar']];
+  const tb=[['cari','Cari'],['semua','Semua member'],['voucher','Voucher'],['ultah','Ultah'],['qr','QR daftar']];
   app.innerHTML='<div class="tabs">'+tb.map(([k,l])=>`<button class="${t===k?'on':''}" onclick="show('${k}')">${l}</button>`).join('')+'</div><div id="body"></div>';
   if(t==='cari'){$('body').innerHTML='<div class="box" style="display:flex;gap:6px"><input id="q" inputmode="numeric" maxlength="4" placeholder="4 angka terakhir HP" value="'+last4+'"><button class="btn" onclick="search()">Cari</button></div><div id="res"></div>';
     const q=$('q');q.focus();q.onkeydown=e=>{if(e.key==='Enter')search()};if(last4.length===4)search()}
@@ -174,7 +174,7 @@ async function online(){
   if(error){$('body').innerHTML='<div class="msg">Error: '+esc(error.message)+'</div>';return}
   const L=data||[];
   $('body').innerHTML='<p class="mut">Tandai <b>Diambil</b> setelah pesanan diambil pelanggan. Order member otomatis dapat stempel (roti tiap Rp25.000 = 1). Kalau dibatalkan lagi, stempelnya ditarik.</p>'+
-   (L.map(o=>`<div class="box"><div class="row"><div><div class="name">#${o.id} · ${esc(o.customer_name)} ${o.member_id?'<span class="tag">member ⭐</span>':''}</div>
+   (L.map(o=>`<div class="box"><div class="row"><div><div class="name">#${o.id} · ${esc(o.customer_name)} ${o.member_id?'<span class="tag">member ⭐</span>':''}${o.wa_updates?' <span class="tag">📲 minta update WA</span>':''}</div>
      <div class="mut">${fmt(o.created_at,1)} · ${esc(o.branch_id)} · ${rp(o.total)} · <b>${OST[o.status]||esc(o.status)}</b></div></div></div>
      <div class="mut" style="margin-top:6px">${(o.items||[]).map(i=>i.qty+'× '+esc(i.name)).join(', ')}</div>
      <div style="margin-top:6px;font-size:13px">${o.proof_url?`📎 <a href="#" onclick="oProof('${esc(o.proof_url)}');return false">Lihat bukti bayar</a> <span class="mut">(${fmt(o.proof_at||o.created_at,1)})</span>`:(o.status==='menunggu_bayar'?'<span style="color:#B45309;font-weight:700">⚠️ Belum ada bukti bayar</span>':'')}

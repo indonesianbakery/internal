@@ -5205,6 +5205,7 @@ function closeProdDetail(){ document.getElementById('pm-detail-modal').classList
 function refreshPmDetail(){ if(pmParentKey!==null) renderParentDetail(); else if(pmDetailId!==null) renderProdDetail(); }
 function openProdDetail(id){ pmDetailId=id; pmParentKey=null; document.getElementById('pm-detail-modal').classList.add('open'); renderProdDetail(); }
 function openMemberPage(){ location.href='member/'; }
+function openPesananPage(){ location.href='pesanan/'; }
 async function pdStamp(id,on){ const { error } = await sb.from('products').update({member_stamp:on}).eq('id',id); if(error) return alert('Gagal: '+error.message); const p=products.find(x=>x.id===id); if(p) p.member_stamp=on; }
 function renderProdDetail(){
   const p = products.find(x=>x.id===pmDetailId); if(!p){ closeProdDetail(); return; }
@@ -6144,6 +6145,7 @@ const SB_NAV = [
   {scr:'keuangan', ic:'🧾', label:'Penjualan & Keuangan', roles:['master','manager'], fn:'openKeuangan'},
   {scr:'marketing', ic:'🎯', label:'Marketing', roles:['master'], fn:'openMarketing'},
   {scr:'kontak', ic:'📇', label:'Kontak Pelanggan', roles:['master'], fn:'openKontak'},
+  {scr:'pesanan', ic:'🔔', label:'Pesanan & Order Online', roles:['master','manager'], fn:'openPesananPage'},
   {scr:'member', ic:'🎟️', label:'Member & Voucher', roles:['master'], fn:'openMemberPage'},
   {scr:'bahan', ic:'🧂', label:'Stok Bahan', roles:['master','manager'], fn:'openBahan'},
   {scr:'masuk', ic:'📥', label:'Barang Masuk', roles:['master','manager'], fn:'openMasuk'},

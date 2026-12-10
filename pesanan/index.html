@@ -35,6 +35,7 @@ textarea{min-height:70px;resize:vertical}
 .cats button.on{background:#7B2D3A;color:#fff;border-color:#7B2D3A}
 .grid{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;align-content:start}
 .tile{position:relative;min-height:72px;padding:10px;border:1px solid #e3d6d8;border-radius:12px;background:#fff;font-size:14px;text-align:left;color:#2a1a1d;cursor:pointer}
+.tile .sk{display:block;font-size:12px;color:#6b8a6f;margin-top:4px;font-weight:600}.tile.habis{opacity:.55}.tile.habis .sk,.warn{color:#c62828}.warn{font-size:12px;font-weight:600}
 .tile.on{border:2px solid #7B2D3A;background:#fbf1f3}
 .tile .q{position:absolute;top:-7px;right:-7px;background:#7B2D3A;color:#fff;border-radius:20px;min-width:24px;height:24px;font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 6px}
 .cart{margin-top:10px;border:1px solid #eee;border-radius:10px}
@@ -146,7 +147,7 @@ async function setSt(id,st){
 function acceptAlarm(){const o=orders.find(x=>x.status==='baru');if(o)setSt(o.id,'diterima')}
 
 /* ================= MODE ADMIN ================= */
-let me=null,cats=[],off={},catSel=null,products=[],cart={},F={branch:'melur',ful:'ambil',paid:false};
+let me=null,stock={},cats=[],off={},catSel=null,products=[],cart={},F={branch:'melur',ful:'ambil',paid:false};
 async function initAdmin(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){$('app').innerHTML='<div class="card">Login dulu di app internal, lalu buka halaman ini lagi.<br><br><a class="btn" href="../">Buka app internal</a></div>';return}
@@ -158,12 +159,14 @@ async function initAdmin(){
     sb.from('categories').select('id,name').order('sort_order'),
     sb.from('product_branch_inactive').select('product_id,branch_id')]);
   products=pr||[];cats=ct||[];off={};(bo||[]).forEach(r=>(off[r.branch_id]=off[r.branch_id]||new Set()).add(r.product_id));
-  renderAdmin();loadOrders();setInterval(loadOrders,10000);
+  renderAdmin();loadStock();loadOrders();loadOnline();setInterval(loadOrders,10000);setInterval(loadOnline,20000);
   if(me.role==='master')loadDevices();
 }
 function renderAdmin(){
-  $('app').innerHTML=`<div class="card"><h2>Kirim pesanan ke store</h2>
-  <label>Cabang</label><div class="seg" id="segB">${Object.entries(BRANCHES).map(([k,v])=>`<button data-k="${k}" class="${F.branch===k?'on':''}" onclick="F.branch='${k}';seg('segB','${k}');renderProducts()">${v}</button>`).join('')}</div>
+  $('app').innerHTML=`<div class="seg" id="segT" style="margin-bottom:12px"><button data-k="kirim" class="on" onclick="tab('kirim')">📝 Kirim ke store</button><button data-k="online" onclick="tab('online')">🌐 Order online <span id="onCnt"></span></button></div>
+  <div id="tabOnline" style="display:none"><div id="onList"><p class="muted">Memuat…</p></div></div>
+  <div id="tabKirim"><div class="card"><h2>Kirim pesanan ke store</h2>
+  <label>Cabang</label><div class="seg" id="segB">${Object.entries(BRANCHES).map(([k,v])=>`<button data-k="${k}" class="${F.branch===k?'on':''}" onclick="F.branch='${k}';seg('segB','${k}');loadStock()">${v}</button>`).join('')}</div>
   <div class="row"><div><label>Nama pelanggan *</label><input id="fNm"></div><div><label>No HP</label><input id="fPh" inputmode="tel"></div></div>
   <label>Diambil / diantar</label><div class="seg" id="segF"><button data-k="ambil" class="on" onclick="F.ful='ambil';seg('segF','ambil')">🏪 Diambil</button><button data-k="antar" onclick="F.ful='antar';seg('segF','antar')">🛵 Diantar</button><button data-k="ojol" onclick="F.ful='ojol';seg('segF','ojol')">🏍️ Ojol</button></div>
   <div class="row"><div><label>Tanggal <span id="fDtxt" class="muted"></span></label><input id="fD" type="date" onchange="dTxt()"></div><div><label>Jam</label><input id="fT" type="time"></div></div>
@@ -172,11 +175,19 @@ function renderAdmin(){
   <label>Catatan / paste chat WA</label><textarea id="fN" placeholder="mis. tulisan di kue, alamat antar, dll"></textarea>
   <button class="btn full" id="sendBtn" onclick="sendOrder()">🔔 Kirim ke store</button></div>
   <h2 style="margin:16px 0 8px">Pesanan aktif</h2><div id="olist"><p class="muted">Memuat…</p></div>
-  <div id="dev"></div>`;
+  <div id="dev"></div></div>`;
+  if(location.hash==='#online')tab('online');
   const t=new Date(Date.now()+7*3600e3).toISOString();$('fD').value=t.slice(0,10);dTxt();
   renderProducts();
 }
 function seg(id,k){document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.k===k))}
+async function loadStock(){
+  const b=F.branch;renderProducts();
+  const {data,error}=await sb.rpc('get_current_stock',{p_branch_id:b});
+  if(!error){stock[b]={};(data||[]).forEach(r=>stock[b][r.id]=r.now)}
+  if(F.branch===b)renderProducts();
+}
+function skOf(id){const m=stock[F.branch];return m?(m[id]??0):null}
 function dTxt(){const v=$('fD').value;$('fDtxt').textContent=v?'('+v.split('-').reverse().join('/')+')':''}
 function renderProducts(){
   const q=($('fQ').value||'').toLowerCase();
@@ -185,9 +196,9 @@ function renderProducts(){
   if(catSel!==null&&!usedCats.some(c=>c.id===catSel))catSel=null;
   $('cats').innerHTML=`<button class="${catSel===null?'on':''}" onclick="catSel=null;renderProducts()">Semua</button>`+usedCats.map(c=>`<button class="${catSel===c.id?'on':''}" onclick="catSel=${c.id};renderProducts()">${esc(c.name)}</button>`).join('');
   const list=avail.filter(p=>(q?p.name.toLowerCase().includes(q):(catSel===null||p.category_id===catSel)));
-  $('grid').innerHTML=list.map(p=>`<div class="tile ${cart[p.id]?'on':''}" onclick="chg(${p.id},1)">${esc(p.name)}${cart[p.id]?`<span class="q">${cart[p.id]}</span>`:''}</div>`).join('')||'<div class="muted">Tidak ketemu</div>';
+  $('grid').innerHTML=list.map(p=>{const k=skOf(p.id);return `<div class="tile ${cart[p.id]?'on':''} ${k!==null&&k<=0?'habis':''}" onclick="chg(${p.id},1)">${esc(p.name)}${k===null?'':`<span class="sk">${k<=0?'habis':'sisa '+k}</span>`}${cart[p.id]?`<span class="q">${cart[p.id]}</span>`:''}</div>`}).join('')||'<div class="muted">Tidak ketemu</div>';
   const c=Object.entries(cart).filter(([,q])=>q>0);
-  $('cart').innerHTML=c.length?c.map(([id,q])=>`<div class="citem"><span>${esc(products.find(p=>p.id==id)?.name)}</span><div class="qty"><button onclick="chg(${id},-1)">−</button><b>${q}</b><button onclick="chg(${id},1)">+</button></div></div>`).join(''):'<div class="citem muted">Belum ada produk dipilih</div>';
+  $('cart').innerHTML=c.length?c.map(([id,q])=>`<div class="citem"><span>${esc(products.find(p=>p.id==id)?.name)}${(k=>k!==null&&q>k?`<br><span class="warn">⚠️ stok ${F.branch==='melur'?'Melur':'Delima'} cuma ${Math.max(k,0)}</span>`:'')(skOf(id))}</span><div class="qty"><button onclick="chg(${id},-1)">−</button><b>${q}</b><button onclick="chg(${id},1)">+</button></div></div>`).join(''):'<div class="citem muted">Belum ada produk dipilih</div>';
 }
 function chg(id,d){cart[id]=Math.max(0,(cart[id]||0)+d);renderProducts()}
 async function sendOrder(){
@@ -200,7 +211,7 @@ async function sendOrder(){
   const {error}=await sb.from('store_orders').insert({branch_id:F.branch,customer_name:nm,customer_phone:$('fPh').value.trim()||null,pickup_at:pickup,fulfillment:F.ful,paid:F.paid,items,note:note||null,created_by_name:me.full_name});
   $('sendBtn').disabled=false;
   if(error)return toast('Gagal: '+error.message);
-  toast('Terkirim ke '+BRANCHES[F.branch]+' 🔔');
+  toast('Terkirim ke '+BRANCHES[F.branch]+' 🔔');loadStock();
   cart={};F.ful='ambil';F.paid=false;['fNm','fPh','fT','fN','fQ'].forEach(i=>$(i).value='');catSel=null;seg('segF','ambil');seg('segP','0');renderProducts();loadOrders();
 }
 async function loadOrders(){
@@ -210,6 +221,26 @@ async function loadOrders(){
   if(!$('olist'))return;
   $('olist').innerHTML=error?'<p class="muted">Gagal memuat</p>':(data.length?data.map(o=>orderCard(o,false)).join(''):'<p class="muted">Belum ada pesanan.</p>');
 }
+function tab(t){seg('segT',t);$('tabKirim').style.display=t==='kirim'?'':'none';$('tabOnline').style.display=t==='online'?'':'none';if(t==='online')loadOnline()}
+const OST={menunggu_bayar:'Menunggu bayar',dibayar:'Dibayar',diambil:'Selesai (diambil)',batal:'Batal'};
+async function loadOnline(){
+  const {data,error}=await sb.from('online_orders').select('*').order('created_at',{ascending:false}).limit(60);
+  if(!$('onList'))return;
+  if(error){$('onList').innerHTML='<p class="muted">Gagal memuat: '+esc(error.message)+'</p>';return}
+  const L=data||[],wait=L.filter(o=>o.status==='menunggu_bayar');
+  $('onCnt').textContent=wait.length?'('+wait.length+')':'';
+  const card=o=>`<div class="card ord ${o.status==='menunggu_bayar'?'baru':o.status==='dibayar'?'diterima':o.status==='diambil'?'selesai':'batal'}">
+   <div class="nm">#${o.id} ${esc(o.customer_name)}</div>
+   <span class="badge b-st">${OST[o.status]||esc(o.status)}</span><span class="badge">${BRANCHES[o.branch_id]||o.branch_id}</span>${o.member_id?'<span class="badge">member ⭐</span>':''}${o.wa_updates?'<span class="badge">📲 minta update WA</span>':''}
+   <div class="items">${(o.items||[]).map(i=>i.qty+'× '+esc(i.name)).join('<br>')}</div>
+   ${o.note?`<div class="meta">📝 ${esc(o.note)}</div>`:''}
+   <div class="meta">Total <b>Rp${Math.round(o.total).toLocaleString('id-ID')}</b> · ambil ${o.order_date?o.order_date.split('-').reverse().join('/'):'-'} · dipesan ${fmt(o.created_at)}${o.phone?` · <a href="${waLink(o.phone)}" target="_blank">💬 ${esc(o.phone)}</a>`:''}</div>
+   <div class="meta">${o.proof_url?`📎 <a href="#" onclick="oProof('${esc(o.proof_url)}');return false">Lihat bukti bayar</a>`:(o.status==='menunggu_bayar'?'<b style="color:#b45309">⚠️ Belum ada bukti bayar</b>':'')}</div>
+   <div class="acts">${o.status==='menunggu_bayar'?`<button class="btn sm" onclick="oSet(${o.id},'dibayar')">💳 Dibayar</button>`:''}${o.status==='dibayar'?`<button class="btn sm" onclick="oSet(${o.id},'diambil')">✓ Diambil</button>`:''}${['menunggu_bayar','dibayar'].includes(o.status)?`<button class="btn sm ghost" onclick="oSet(${o.id},'batal')">Batal</button>`:''}${['dibayar','batal','diambil'].includes(o.status)?`<button class="btn sm grey" onclick="oSet(${o.id},'menunggu_bayar')">Kembalikan ke menunggu</button>`:''}</div></div>`;
+  $('onList').innerHTML=(L.length?L.map(card).join(''):'<div class="card muted">Belum ada order online.</div>')+'<p class="muted">💳 Dibayar → pesanan langsung bunyi di HP store. Selesai di store → otomatis jadi Diambil & stok terpotong.</p>';
+}
+async function oProof(path){const {data,error}=await sb.storage.from('order-proofs').createSignedUrl(path,600);if(error)return toast('Gagal membuka bukti: '+error.message);window.open(data.signedUrl,'_blank')}
+async function oSet(id,st){if(!confirm('Ubah order #'+id+' jadi "'+OST[st]+'"?'))return;const {error}=await sb.from('online_orders').update({status:st}).eq('id',id);if(error)return toast('Gagal: '+error.message);toast('Order #'+id+' → '+OST[st]);loadOnline();loadOrders()}
 async function cancelOrder(id){if(!confirm('Batalkan pesanan #'+id+'?'))return;const {error}=await sb.from('store_orders').update({status:'batal',updated_at:new Date().toISOString()}).eq('id',id);if(error)toast('Gagal: '+error.message);loadOrders()}
 async function loadDevices(){
   const {data}=await sb.rpc('get_order_device_links');
