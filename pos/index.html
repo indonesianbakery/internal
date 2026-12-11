@@ -406,7 +406,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12h</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12i</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -857,13 +857,18 @@ function applySideCart(){
   const ps = document.getElementById('screen-pos');
   const vis = ps && !ps.classList.contains('hidden');
   document.body.classList.toggle('pos-on', !!vis);
-  const on = window.innerWidth >= 900 && vis;
+  const w = Math.max(window.innerWidth||0, document.documentElement.clientWidth||0);
+  const on = w >= 760 && vis;
   document.body.classList.toggle('side-cart', on);
   document.documentElement.style.setProperty('--sc-w', Math.round(Math.min(420, Math.max(320, window.innerWidth*0.3)))+'px');
   const tb = document.getElementById('pos-topbar'); if(tb) document.documentElement.style.setProperty('--tb-h', tb.offsetHeight+'px');
   if(on && typeof renderCartSheet==='function') try{ renderCartSheet(); }catch(e){}
 }
 window.addEventListener('resize', applySideCart); window.addEventListener('load', applySideCart); setTimeout(applySideCart, 500);
+window.addEventListener('orientationchange', ()=>{ setTimeout(applySideCart,150); setTimeout(applySideCart,600); });
+if(window.visualViewport) window.visualViewport.addEventListener('resize', applySideCart);
+document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) setTimeout(applySideCart,100); });
+setInterval(()=>{ const ps=document.getElementById('screen-pos'); if(ps && !ps.classList.contains('hidden')){ const w=Math.max(innerWidth,document.documentElement.clientWidth); if((w>=760) !== document.body.classList.contains('side-cart')) applySideCart(); } }, 2000);
 function closeSheet(id){ document.getElementById(id).classList.remove('open'); }
 
 // ===== LOGIN =====
