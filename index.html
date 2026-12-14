@@ -1470,6 +1470,13 @@ body{ max-width:none; }
   <div class="modal-sheet pp-sheet"><div id="prd-modal-body"></div></div>
 </div>
 
+<div id="screen-pajak" class="screen">
+  <div class="sub-header">
+    <button class="back-btn" onclick="show('overview')">← Kembali</button>
+    <span class="sub-title">🧾 Laporan Pajak</span>
+  </div>
+  <style>#pj-body table th,#pj-body table td{padding:8px 6px;border-bottom:1px solid #eee;white-space:nowrap}#pj-body table th{font-size:12px;color:#888}#pj-body tfoot td{border-top:2px solid #ddd}</style><div class="sub-body"><div id="pj-head"></div><div id="pj-body"></div></div>
+</div>
 <div id="screen-kontak" class="screen">
   <div class="sub-header">
     <button class="back-btn" onclick="show('overview')">← Kembali</button>
@@ -6148,6 +6155,7 @@ const SB_NAV = [
   {scr:'keuangan', ic:'🧾', label:'Penjualan & Keuangan', roles:['master','manager'], fn:'openKeuangan'},
   {scr:'marketing', ic:'🎯', label:'Marketing', roles:['master'], fn:'openMarketing'},
   {scr:'kontak', ic:'📇', label:'Kontak Pelanggan', roles:['master'], fn:'openKontak'},
+  {scr:'pajak', ic:'🧾', label:'Laporan Pajak', roles:['master'], fn:'openPajak'},
   {scr:'pesanan', ic:'🔔', label:'Pesanan & Order Online', roles:['master','manager'], fn:'openPesananPage'},
   {scr:'member', ic:'🎟️', label:'Member & Voucher', roles:['master'], fn:'openMemberPage'},
   {scr:'bahan', ic:'🧂', label:'Stok Bahan', roles:['master','manager'], fn:'openBahan'},
@@ -7488,6 +7496,48 @@ function mktRange(){ const t=finTodayWIB();
   return {from:t.slice(0,8)+'01',to:t}; }
 function mktBrLabel(arr){ return (!arr||!arr.length||arr.length>=Object.keys(BRANCHES).length) ? 'Semua cabang' : arr.map(b=>BRANCHES[b]||b).join(', '); }
 function mktBrMatch(arr){ return mktBr==='all' || !arr || !arr.length || arr.includes(mktBr); }
+// ===== LAPORAN PAJAK: omzet bruto per bulan (PPh Final UMKM 0,5%) + jejak batal/edit =====
+let pjYear = new Date().getFullYear(), pjRows = [];
+const PJ_BLN = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+async function openPajak(){
+  show('pajak');
+  const yrs = []; for(let y=new Date().getFullYear(); y>=2025; y--) yrs.push(y);
+  document.getElementById('pj-head').innerHTML = '<div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap"><select class="form-input" id="pj-y" onchange="pjYear=+this.value;openPajak()" style="width:auto">'+yrs.map(y=>'<option'+(y===pjYear?' selected':'')+'>'+y+'</option>').join('')+'</select><button class="mini-btn" onclick="pjCsv()">⬇️ CSV rekap</button><button class="mini-btn" onclick="pjTxCsv()">⬇️ CSV semua transaksi</button></div>';
+  document.getElementById('pj-body').innerHTML = '<div class="empty">Memuat...</div>';
+  const [r, a] = await Promise.all([ sb.rpc('get_tax_report', { p_year: pjYear }), sb.from('pos_tx_audit').select('*').gte('at', pjYear+'-01-01').lt('at', (pjYear+1)+'-01-01').order('at',{ascending:false}).limit(200) ]);
+  if(r.error){ document.getElementById('pj-body').innerHTML = '<div class="empty">Gagal: '+mktEsc(r.error.message)+'</div>'; return; }
+  pjRows = r.data||[];
+  const byM = {}; pjRows.forEach(x=>{ (byM[x.month] ||= { bruto:0, n:0, fee:0, br:{} }); const m = byM[x.month]; m.bruto += +x.bruto; m.n += +x.tx_count; m.fee += +x.platform_fee; m.br[x.branch_id] = +x.bruto; });
+  const brs = [...new Set(pjRows.map(x=>x.branch_id))];
+  let cum = 0, totPph = 0, totBruto = 0;
+  const rows = Object.keys(byM).map(Number).sort((a,b)=>a-b).map(m=>{
+    const b = byM[m]; const before = cum; cum += b.bruto; totBruto += b.bruto;
+    const kena = Math.max(0, cum - 500000000) - Math.max(0, before - 500000000);
+    const pph = Math.round(kena*0.005); totPph += pph;
+    return '<tr><td>'+PJ_BLN[m-1]+'</td>'+brs.map(k=>'<td style="text-align:right">'+fmtRp(b.br[k]||0)+'</td>').join('')+'<td style="text-align:right"><b>'+fmtRp(b.bruto)+'</b></td><td style="text-align:right">'+b.n+'</td><td style="text-align:right">'+fmtRp(pph)+'</td></tr>';
+  }).join('');
+  const aud = (a.data||[]).map(x=>{ const sn = x.snapshot||{}; return '<div class="bhn-row"><div class="bhn-main"><div class="bhn-name">'+(x.action==='batal'?'❌ Batal':'✏️ Edit')+' #'+x.tx_id+' · '+fmtRp(sn.grand_total||0)+'</div><div class="bhn-sub">'+new Date(x.at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' · '+mktEsc(x.by_name||'-')+(BRANCHES[x.branch_id]?' · '+BRANCHES[x.branch_id]:'')+(x.reason?'<br>Alasan: '+mktEsc(x.reason):'')+'</div></div></div>'; }).join('');
+  document.getElementById('pj-body').innerHTML =
+    '<div class="bhn-sub" style="margin-bottom:8px">Omzet bruto = semua penjualan POS (termasuk rekap cash register, GoFood/TikTok sebelum dipotong komisi), sudah dikurangi diskon/promo, tanpa ongkir. PPh dihitung 0,5% setelah bebas Rp500 juta pertama per tahun (gabungan semua cabang). Ini perkiraan, cek ke konsultan pajak sebelum lapor.</div>'
+    + (rows ? '<div style="overflow-x:auto"><table class="kor-table" style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="text-align:left">Bulan</th>'+brs.map(k=>'<th style="text-align:right">'+mktEsc(BRANCHES[k]||k)+'</th>').join('')+'<th style="text-align:right">Total bruto</th><th style="text-align:right">Transaksi</th><th style="text-align:right">PPh 0,5%</th></tr></thead><tbody>'+rows+'</tbody><tfoot><tr><td><b>Total '+pjYear+'</b></td>'+brs.map(k=>'<td style="text-align:right"><b>'+fmtRp(pjRows.filter(x=>x.branch_id===k).reduce((t,x)=>t+ +x.bruto,0))+'</b></td>').join('')+'<td style="text-align:right"><b>'+fmtRp(totBruto)+'</b></td><td></td><td style="text-align:right"><b>'+fmtRp(totPph)+'</b></td></tr></tfoot></table></div>' : '<div class="empty">Belum ada transaksi di '+pjYear+'</div>')
+    + '<div style="margin:16px 0 6px;font-weight:800">Jejak transaksi dibatalkan / diedit</div>'
+    + (aud || '<div class="empty">Belum ada</div>');
+}
+function pjDl(name, rows){
+  const csv = rows.map(r=>r.map(v=>{ v = v==null ? '' : String(v); return /[",\n;]/.test(v) ? '"'+v.replace(/"/g,'""')+'"' : v; }).join(',')).join('\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff'+csv], { type:'text/csv' })); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+}
+function pjCsv(){ pjDl('rekap-omzet-'+pjYear+'.csv', [['bulan','cabang','jumlah_transaksi','omzet_bruto','komisi_platform','ongkir','promo_platform']].concat(pjRows.map(x=>[x.month, BRANCHES[x.branch_id]||x.branch_id, x.tx_count, x.bruto, x.platform_fee, x.ongkir, x.promo]))); }
+async function pjTxCsv(){
+  const out = [['id','tanggal','cabang','kasir','metode','subtotal','diskon','total','komisi_gofood','komisi_tiktok','pelanggan']];
+  for(let from=0;;from+=1000){
+    const { data, error } = await sb.from('pos_transactions').select('id,created_at,branch_id,cashier_name,payment_method,subtotal,discount_total,grand_total,gofood_commission,tiktok_fee,customer_name').gte('created_at', pjYear+'-01-01T00:00:00+07:00').lt('created_at', (pjYear+1)+'-01-01T00:00:00+07:00').order('id').range(from, from+999);
+    if(error){ alert('Gagal: '+error.message); return; }
+    (data||[]).forEach(t=>out.push([t.id, new Date(t.created_at).toLocaleString('sv-SE',{timeZone:'Asia/Jakarta'}), BRANCHES[t.branch_id]||t.branch_id, t.cashier_name, t.payment_method, t.subtotal, t.discount_total, t.grand_total, t.gofood_commission, t.tiktok_fee, t.customer_name]));
+    if(!data || data.length<1000) break;
+  }
+  pjDl('transaksi-'+pjYear+'.csv', out);
+}
 // ===== KONTAK PELANGGAN (diisi otomatis dari pesanan di POS) =====
 let ktRows = [], ktStats = {}, ktQ = '';
 async function openKontak(){

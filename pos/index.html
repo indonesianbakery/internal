@@ -406,7 +406,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12j</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12k</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2573,10 +2573,12 @@ async function openRiwayat(){
 }
 
 async function hapusTransaksi(id){
-  if(!confirm('Hapus transaksi #'+id+'?\n\nStok "di rak" akan dikembalikan.\nTidak bisa dibatalkan.')) return;
-  const { error } = await sb.rpc('delete_pos_transaction', { p_tx_id: id });
-  if(error){ toast('Gagal hapus: '+error.message); return; }
-  toast('Transaksi #'+id+' dihapus');
+  const reason = prompt('Batalkan transaksi #'+id+'?\n\nStok "di rak" akan dikembalikan. Salinan transaksi tetap disimpan buat catatan.\n\nAlasan pembatalan (wajib):');
+  if(reason===null) return;
+  if(!reason.trim()){ toast('Alasan wajib diisi'); return; }
+  const { error } = await sb.rpc('delete_pos_transaction', { p_tx_id: id, p_reason: reason.trim(), p_by: currentUser.nama });
+  if(error){ toast('Gagal batalkan: '+error.message); return; }
+  toast('Transaksi #'+id+' dibatalkan');
   await loadProducts();
   openRiwayat();
 }
