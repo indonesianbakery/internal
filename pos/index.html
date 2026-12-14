@@ -406,7 +406,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12k</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12l</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2598,6 +2598,10 @@ function lihatStruk(id){
   showReceipt();
 }
 
+const BRANCH_ADDR = {
+  melur:  'Jl. Melur No.19, Padang Bulan, Senapelan, Pekanbaru',
+  delima: 'Jl. Delima No.28B, Tobek Godang, Pekanbaru'
+};
 function showReceipt(){
   const r = lastReceiptData;
   document.getElementById('rc-title').textContent = '✅ Transaksi Berhasil';
@@ -2608,7 +2612,7 @@ function showReceipt(){
   document.getElementById('btn-ble').style.display = navigator.bluetooth ? '' : 'none';
   const PL = {cash:'Cash', qris:'QRIS', transfer:'Transfer', debit:'Debit', gofood:'GoFood', split:'Split', dp:'DP', tiktok:'TikTok'};
   const payLabel = PL[r.payMethod];
-  let html = `<div class="rc-hd"><b>Indonesian Bakery</b>${BRANCHES[currentBranch]}<br>${r.ts.toLocaleString('id-ID')}<br>Kasir: ${r.cashier||currentUser.nama}${r.offline?'':' · #'+r.txId}${r.customer?'<br><br>NOTA<br>Kepada: '+r.customer:''}</div><hr>`;
+  let html = `<div class="rc-hd"><b>Indonesian Bakery</b>${BRANCH_ADDR[currentBranch]||BRANCHES[currentBranch]}<br>${r.ts.toLocaleString('id-ID')}<br>Kasir: ${r.cashier||currentUser.nama}${r.offline?'':' · #'+r.txId}${r.customer?'<br><br>NOTA<br>Kepada: '+r.customer:''}</div><hr>`;
   r.items.forEach(c=>{
     html += `<div class="rc-item">${c.name}${c.is_gift?' (GRATIS)':''}</div>`;
     html += `<div class="rc-row rc-sub"><span>${c.qty} x @${rp(c.price)}</span><span>${c.is_gift?'Rp0':rp(c.price*c.qty)}</span></div>`;
@@ -2719,7 +2723,7 @@ function buildReceiptText(){
   const lines = [];
   [...body.children].forEach(el=>{
     if(el.tagName==='HR'){ lines.push('-'.repeat(RC_W)); return; }
-    if(el.classList.contains('rc-hd')){ el.innerHTML.split(/<br\s*\/?>|<\/b>/i).forEach(part=>{ const d=document.createElement('div'); d.innerHTML=part; const t=d.textContent; if(rcClean(t) && rcClean(t).toLowerCase()!=='indonesian bakery') lines.push(rcCenter(t)); }); return; }
+    if(el.classList.contains('rc-hd')){ el.innerHTML.split(/<br\s*\/?>|<\/b>/i).forEach(part=>{ const d=document.createElement('div'); d.innerHTML=part; const t=d.textContent; if(rcClean(t) && rcClean(t).toLowerCase()!=='indonesian bakery') rcWrap(t).split('\n').forEach(x=>lines.push(rcCenter(x))); }); return; }
     if(el.classList.contains('rc-row')){ const sp=el.querySelectorAll('span'); const sub=el.classList.contains('rc-sub'); const L=(sub?'  ':'')+rcClean(sp[0]?sp[0].textContent:''); const R=rcClean(sp[1]?sp[1].textContent:''); const gap=RC_W-L.length-R.length; lines.push(gap>=1 ? L+' '.repeat(gap)+R : rcLR(L,R)); return; }
     if(el.classList.contains('rc-qr') || el.classList.contains('rc-qr-cap')) return;
     if(el.classList.contains('rc-item')){ lines.push(rcWrap(el.textContent)); return; }
