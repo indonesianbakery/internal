@@ -2253,7 +2253,8 @@ async function saveUserPrefs() {
 }
 
 async function loadStockNow() {
-  document.getElementById('overview-list').innerHTML = '<div class="loading"><div class="spinner"></div>Memuat...</div>';
+  const ovl=document.getElementById('overview-list'), keepY=window.scrollY;
+  if (!ovl.querySelector('.ov-row')) ovl.innerHTML = '<div class="loading"><div class="spinner"></div>Memuat...</div>';
   const [{ data, error }, kemarinRes] = await Promise.all([
     sb.rpc('get_current_stock', { p_branch_id: branch }),
     sb.rpc('get_stok_kemarin', { p_branch_id: branch })
@@ -2277,6 +2278,7 @@ async function loadStockNow() {
   }
   pruneStockNow();
   renderOverview();
+  if (keepY && scrCur==='overview') window.scrollTo(0,keepY);
 }
 
 function statusOf(n){ return n===0?'zero':n<=thresholdSedikit?'low':'ok'; }
@@ -4680,7 +4682,17 @@ function buildWaReport() {
 }
 
 // ===== ROUTER =====
+// ingat posisi scroll tiap layar, supaya kembali ke posisi semula (bukan ke atas)
+const scrPos = {}; let scrCur = null;
+function scrRestore(name){
+  const y = scrPos[name]||0; if (!y) { window.scrollTo(0,0); return; }
+  let moved=false; const mark=()=>{ moved=true; };
+  window.addEventListener('touchstart',mark,{once:true,passive:true}); window.addEventListener('wheel',mark,{once:true,passive:true});
+  [0,120,400,900,1600].forEach(t=>setTimeout(()=>{ if(!moved && scrCur===name) window.scrollTo(0,y); },t));
+}
 function show(name) {
+  if (scrCur && scrCur!==name) scrPos[scrCur]=window.scrollY;
+  scrCur = name;
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById('screen-'+name).classList.add('active');
   // sembunyikan sidebar+topbar di layar login/pending
@@ -4700,7 +4712,7 @@ function show(name) {
   if(name==='products')loadProductManagement();
   if(name==='faq')renderFAQ();
   if(name==='settings'){ document.getElementById('set-threshold').value=thresholdSedikit; document.getElementById('set-wa').value=waMaster; loadSheetUrlSetting(); loadDriveUrlSetting(); loadJadwalScriptSetting(); loadBukuKasSetting(); }
-  window.scrollTo(0,0);
+  scrRestore(name);
 }
 
 // ===== ADMIN =====
