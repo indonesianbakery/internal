@@ -1374,47 +1374,61 @@ body{ max-width:none; }
 <div id="screen-setoran" class="screen">
   <div class="sub-header">
     <button class="back-btn" onclick="show('overview')">← Kembali</button>
-    <span class="sub-title">💵 Setoran Harian</span>
+    <span class="sub-title">💵 Tutup Harian & Setoran</span>
   </div>
   <div class="uang-tabs"></div>
   <div class="sub-body">
+    <div class="uang-tabs" id="set-subtabs" style="padding:0 0 10px"></div>
+    <div id="set-pane-tutup">
     <div style="display:flex;gap:8px;margin-bottom:12px">
       <div style="flex:1">
         <label class="set-lbl">📅 Tanggal</label>
         <input class="set-inp" type="date" id="set-date" onchange="loadSetoran()">
       </div>
       <div style="flex:1">
-        <label class="set-lbl">💼 Modal (kas awal)</label>
+        <label class="set-lbl">💼 Modal awal <small id="set-modal-src"></small></label>
         <input class="set-inp mono" type="number" inputmode="numeric" id="set-modal" placeholder="0" oninput="calcSetoran()">
       </div>
     </div>
 
+    <div class="set-card" id="set-pos-card" style="display:none">
+      <div class="set-card-head">🧾 Penjualan dari POS (otomatis)</div>
+      <div id="set-pos"></div>
+    </div>
+
     <div class="set-card">
-      <div class="set-card-head">💵 Uang Cash (isi jumlah lembar tiap pecahan)</div>
+      <div class="set-card-head" id="set-laci-head">💵 Hitung uang di laci (jumlah lembar tiap pecahan)</div>
       <div id="set-denoms"></div>
-      <div class="set-total-row"><span>Total Cash</span><b class="mono" id="set-total-cash">Rp0</b></div>
+      <div class="set-total-row"><span>Total di laci</span><b class="mono" id="set-total-cash">Rp0</b></div>
     </div>
 
     <div class="set-card">
-      <div class="set-card-head">📱 QRIS</div>
-      <label class="set-lbl">Total QRIS hari ini</label>
-      <input class="set-inp mono" type="number" inputmode="numeric" id="set-qris" placeholder="0" oninput="calcSetoran()">
+      <label class="set-lbl">🏦 Modal ditinggal untuk besok</label>
+      <input class="set-inp mono" type="number" inputmode="numeric" id="set-modal-next" placeholder="600000" oninput="calcSetoran()">
+      <div id="set-small-warn" style="display:none;margin-top:8px;background:#fff4d6;border:1px solid #f0d27a;border-radius:10px;padding:8px;font-size:12px"></div>
     </div>
 
-    <div class="set-summary">
-      <div class="set-sum-row"><span>Total Cash</span><span class="mono" id="sum-cash">Rp0</span></div>
-      <div class="set-sum-row"><span>Total QRIS</span><span class="mono" id="sum-qris">Rp0</span></div>
-      <div class="set-sum-row"><span>Total Uang Masuk</span><span class="mono" id="sum-revenue">Rp0</span></div>
-      <div class="set-sum-row"><span>Modal (kas awal)</span><span class="mono minus" id="sum-modal">-Rp0</span></div>
-      <div class="set-sum-row net"><span>Omzet</span><span class="mono" id="sum-net">Rp0</span></div>
+    <div class="set-card" id="set-nontunai-card">
+      <div class="set-card-head">📱 Non-tunai</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div><label class="set-lbl">QRIS Bank Mas</label><input class="set-inp mono" type="number" inputmode="numeric" id="set-qris-mas" placeholder="0" oninput="calcSetoran()"></div>
+        <div><label class="set-lbl">QRIS Panin</label><input class="set-inp mono" type="number" inputmode="numeric" id="set-qris-panin" placeholder="0" oninput="calcSetoran()"></div>
+        <div><label class="set-lbl">QRIS ShopeePay</label><input class="set-inp mono" type="number" inputmode="numeric" id="set-qris-shopee" placeholder="0" oninput="calcSetoran()"></div>
+        <div><label class="set-lbl">Debit</label><input class="set-inp mono" type="number" inputmode="numeric" id="set-debit" placeholder="0" oninput="calcSetoran()"></div>
+        <div><label class="set-lbl">Transfer</label><input class="set-inp mono" type="number" inputmode="numeric" id="set-transfer" placeholder="0" oninput="calcSetoran()"></div>
+      </div>
     </div>
+
+    <div class="set-summary" id="set-summary"></div>
 
     <label class="set-lbl" style="margin-top:12px">Catatan (opsional)</label>
     <input class="set-inp" id="set-note" placeholder="misal: ada pengeluaran belanja galon">
 
     <div id="set-status" style="font-size:12px;margin:10px 0;text-align:center"></div>
-    <button class="save-btn save-in" style="width:100%;margin-top:4px" onclick="saveSetoran()">💾 Simpan Setoran</button>
+    <button class="save-btn save-in" style="width:100%;margin-top:4px" onclick="saveSetoran()">💾 Simpan Tutup Harian</button>
     <div style="font-size:11px;color:var(--text3);text-align:center;margin-top:8px" id="set-sheet-note"></div>
+    </div>
+    <div id="set-pane-setor" style="display:none"></div>
   </div>
 </div>
 
@@ -6095,20 +6109,27 @@ let setoranData = {}; // {1000:0, 2000:0, ...}
 // URL Apps Script (diisi lewat Pengaturan; kalau kosong, kirim ke Sheet dilewati)
 function getSheetUrl(){ try{ return localStorage.getItem('ib_sheet_url')||''; }catch(e){ return ''; } }
 
+// ===== TUTUP HARIAN (penjualan harian) & SETOR KE MELUR =====
+const SET_MODAL_DEFAULT = 600000;
+let setPos = null, setTab = 'tutup', setModalAuto = true;
+function setRp(n){ n=Math.round(Number(n)||0); return (n<0?'-Rp':'Rp')+Math.abs(n).toLocaleString('id-ID'); }
+function setDMY(d){ return d ? d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4) : ''; }
+function setNum(id){ const e=document.getElementById(id); return e ? (parseInt(e.value)||0) : 0; }
 async function openSetoran(){
   show('setoran');
-  document.getElementById('set-date').value = new Date().toISOString().slice(0,10);
-  DENOMS.forEach(d=>setoranData[d]=0);
-  document.getElementById('set-modal').value='';
-  document.getElementById('set-qris').value='';
-  document.getElementById('set-note').value='';
-  renderDenoms();
+  setTab='tutup'; setRenderTabs();
+  document.getElementById('set-date').value = finTodayWIB();
   await loadSetoran();
   try{ if(window.draftRestoreSetoran) draftRestoreSetoran(); }catch(_){}
 }
+function setRenderTabs(){
+  const lbl = branch==='delima' ? '💸 Setor ke Melur' : '📥 Terima dari Delima';
+  document.getElementById('set-subtabs').innerHTML='<button class="'+(setTab==='tutup'?'active':'')+'" onclick="setTab=\'tutup\';setRenderTabs()">🌙 Tutup Harian</button><button class="'+(setTab==='setor'?'active':'')+'" onclick="setTab=\'setor\';setRenderTabs();setorLoad()">'+lbl+'</button>';
+  document.getElementById('set-pane-tutup').style.display = setTab==='tutup'?'':'none';
+  document.getElementById('set-pane-setor').style.display = setTab==='setor'?'':'none';
+}
 function renderDenoms(){
-  const fmtD = n => n>=1000 ? (n/1000)+'rb' : n;
-  document.getElementById('set-denoms').innerHTML = DENOMS.map(d=>{
+  document.getElementById('set-denoms').innerHTML = DENOMS.slice().reverse().map(d=>{
     const sub = (setoranData[d]||0)*d;
     return '<div class="denom-row"><span class="denom-lbl">Rp'+d.toLocaleString('id-ID')+'</span>'
       +'<div class="denom-qc"><button class="denom-qb" onclick="adjDenom('+d+',-1)">\u2212</button>'
@@ -6121,37 +6142,81 @@ function adjDenom(d,delta){ setoranData[d]=Math.max(0,(setoranData[d]||0)+delta)
 function setDenom(d,v){ setoranData[d]=Math.max(0,parseInt(v)||0); document.getElementById('denom-sub-'+d).textContent='Rp'+((setoranData[d]||0)*d).toLocaleString('id-ID'); calcSetoran(); }
 
 function calcSetoran(){
-  const cash = DENOMS.reduce((s,d)=>s+(setoranData[d]||0)*d,0);
-  const qris = parseInt(document.getElementById('set-qris').value)||0;
-  const modal = parseInt(document.getElementById('set-modal').value)||0;
-  const revenue = cash + qris;
-  const net = revenue - modal;
-  document.getElementById('set-total-cash').textContent='Rp'+cash.toLocaleString('id-ID');
-  document.getElementById('sum-cash').textContent='Rp'+cash.toLocaleString('id-ID');
-  document.getElementById('sum-qris').textContent='Rp'+qris.toLocaleString('id-ID');
-  document.getElementById('sum-revenue').textContent='Rp'+revenue.toLocaleString('id-ID');
-  document.getElementById('sum-modal').textContent='-Rp'+modal.toLocaleString('id-ID');
-  const netEl=document.getElementById('sum-net');
-  netEl.textContent=(net<0?'-Rp':'Rp')+Math.abs(net).toLocaleString('id-ID');
-  netEl.style.color=net<0?'var(--r)':'var(--g)';
-  return {cash,qris,modal,revenue,net};
+  const isD = branch==='delima';
+  const laci = DENOMS.reduce((s,d)=>s+(setoranData[d]||0)*d,0);
+  const small = DENOMS.filter(d=>d<50000).reduce((s,d)=>s+(setoranData[d]||0)*d,0);
+  const modal = setNum('set-modal');
+  const mnEl = document.getElementById('set-modal-next');
+  const modalNext = mnEl.value==='' ? SET_MODAL_DEFAULT : (parseInt(mnEl.value)||0);
+  document.getElementById('set-total-cash').textContent = setRp(laci);
+  const w = document.getElementById('set-small-warn');
+  if (small > modalNext && laci>0) { w.style.display=''; w.innerHTML='⚠️ Uang kecil (&lt;50rb) di laci <b>'+setRp(small)+'</b>, lebih <b>'+setRp(small-modalNext)+'</b> dari modal ditinggal. Kelebihannya ikut '+(isD?'disimpan untuk setor':'dibawa pulang')+' &amp; dicatat.'; }
+  else w.style.display='none';
+  let r;
+  if (!isD) {
+    const qm=setNum('set-qris-mas'), qp=setNum('set-qris-panin'), qs=setNum('set-qris-shopee'), db=setNum('set-debit'), tf=setNum('set-transfer');
+    const cashSales = laci - modal, qris = qm+qp+qs, omzet = cashSales + qris + db + tf;
+    r = {laci, small, modal, modalNext, cashSales, cashHome: laci - modalNext, qris, qm, qp, qs, db, tf, omzet, selisih:null};
+    document.getElementById('set-summary').innerHTML =
+      '<div class="set-sum-row"><span>Penjualan cash <small>(laci − modal awal)</small></span><span class="mono">'+setRp(cashSales)+'</span></div>'
+     +'<div class="set-sum-row"><span>QRIS (Mas+Panin+ShopeePay)</span><span class="mono">'+setRp(qris)+'</span></div>'
+     +'<div class="set-sum-row"><span>Debit + Transfer</span><span class="mono">'+setRp(db+tf)+'</span></div>'
+     +'<div class="set-sum-row net"><span>Omzet harian</span><span class="mono" style="color:'+(omzet<0?'var(--r)':'var(--g)')+'">'+setRp(omzet)+'</span></div>'
+     +'<div class="set-sum-row"><span>💵 Uang dibawa pulang <small>(laci − modal ditinggal)</small></span><span class="mono">'+setRp(laci - modalNext)+'</span></div>';
+  } else {
+    const p = setPos || {cash:0,qris:0,debit:0,transfer:0,gofood:0,tiktok:0,lain:0};
+    const omzet = (+p.cash)+(+p.qris)+(+p.debit)+(+p.transfer)+(+p.gofood)+(+p.tiktok)+(+p.lain);
+    const laciNet = laci - modal, sel = laci>0 ? laciNet - (+p.cash) : null;
+    r = {laci, small, modal, modalNext, cashSales:+p.cash, cashHome: laci - modalNext, qris:+p.qris, qm:0,qp:0,qs:0, db:+p.debit, tf:+p.transfer, omzet, selisih:sel, pos:p};
+    const big = sel!=null && Math.abs(sel)>20000;
+    document.getElementById('set-summary').innerHTML =
+      '<div class="set-sum-row net"><span>Omzet harian (POS)</span><span class="mono" style="color:var(--g)">'+setRp(omzet)+'</span></div>'
+     +'<div class="set-sum-row"><span>Uang di laci − modal awal</span><span class="mono">'+(laci?setRp(laciNet):'—')+'</span></div>'
+     +'<div class="set-sum-row"><span>Cash menurut POS</span><span class="mono">'+setRp(p.cash)+'</span></div>'
+     +'<div class="set-sum-row"><span>Selisih laci vs POS</span><span class="mono" style="color:'+(big?'var(--r)':'var(--g)')+';font-weight:700">'+(sel==null?'isi hitungan laci':setRp(sel))+'</span></div>'
+     +(big?'<div style="font-size:11px;color:var(--r);text-align:right">Selisih lebih dari Rp20.000, cek lagi.</div>':'')
+     +'<div class="set-sum-row"><span>💵 Disimpan untuk setor <small>(laci − modal ditinggal)</small></span><span class="mono">'+(laci?setRp(laci - modalNext):'—')+'</span></div>';
+  }
+  return r;
 }
 
 async function loadSetoran(){
-  const date=document.getElementById('set-date').value;
+  const isD = branch==='delima', date=document.getElementById('set-date').value;
+  setRenderTabs();
   document.getElementById('set-status').textContent='';
-  const { data } = await sb.from('daily_deposits').select('*').eq('branch_id',branch).eq('deposit_date',date).maybeSingle();
-  DENOMS.forEach(d=>setoranData[d]=0);
-  if(data){
-    setoranData[1000]=data.n1000; setoranData[2000]=data.n2000; setoranData[5000]=data.n5000;
-    setoranData[10000]=data.n10000; setoranData[20000]=data.n20000; setoranData[50000]=data.n50000; setoranData[100000]=data.n100000;
-    document.getElementById('set-modal').value=data.modal||'';
-    document.getElementById('set-qris').value=data.qris||'';
-    document.getElementById('set-note').value=data.note||'';
-    document.getElementById('set-status').innerHTML='<span style="color:var(--g)">✓ Data '+date+' sudah ada — bisa diedit</span>';
+  document.getElementById('set-nontunai-card').style.display = isD?'none':'';
+  document.getElementById('set-pos-card').style.display = isD?'':'none';
+  document.getElementById('set-laci-head').textContent = isD ? '💵 Hitung uang fisik di laci (crosscheck)' : '💵 Hitung uang di laci (jumlah lembar tiap pecahan)';
+  const [cur, prev, pos] = await Promise.all([
+    sb.from('daily_deposits').select('*').eq('branch_id',branch).eq('deposit_date',date).maybeSingle(),
+    sb.from('daily_deposits').select('deposit_date,modal_next').eq('branch_id',branch).lt('deposit_date',date).not('modal_next','is',null).order('deposit_date',{ascending:false}).limit(1).maybeSingle(),
+    isD ? sb.rpc('pos_day_breakdown',{p_branch:branch,p_date:date}) : Promise.resolve({data:null})
+  ]);
+  setPos = pos.data || null;
+  if (isD) {
+    const p=setPos||{};
+    document.getElementById('set-pos').innerHTML = [['Cash',p.cash],['QRIS',p.qris],['Debit',p.debit],['Transfer',p.transfer],['GoFood',p.gofood],['TikTok',p.tiktok]].concat(+p.lain?[['Lainnya',p.lain]]:[])
+      .map(x=>'<div class="set-sum-row"><span>'+x[0]+'</span><span class="mono">'+setRp(x[1])+'</span></div>').join('')
+      +'<div style="font-size:11px;color:var(--text3);margin-top:4px">'+(p.trx||0)+' transaksi · pembayaran split sudah dipecah ke cash/QRIS</div>';
+  }
+  const d = cur.data; DENOMS.forEach(x=>setoranData[x]=0);
+  const prevModal = prev.data && prev.data.modal_next!=null ? Number(prev.data.modal_next) : null;
+  const ids=['set-qris-mas','set-qris-panin','set-qris-shopee','set-debit','set-transfer'];
+  if (d) {
+    setoranData[1000]=d.n1000; setoranData[2000]=d.n2000; setoranData[5000]=d.n5000; setoranData[10000]=d.n10000; setoranData[20000]=d.n20000; setoranData[50000]=d.n50000; setoranData[100000]=d.n100000;
+    document.getElementById('set-modal').value = d.modal!=null ? d.modal : '';
+    document.getElementById('set-modal-next').value = d.modal_next!=null ? d.modal_next : '';
+    const v={ 'set-qris-mas':d.qris_mas, 'set-qris-panin':d.qris_panin, 'set-qris-shopee':d.qris_shopee, 'set-debit':d.debit, 'set-transfer':d.transfer };
+    if (d.kind==='legacy' && !d.qris_mas && !d.qris_panin && !d.qris_shopee) v['set-qris-mas']=d.qris; // data lama: QRIS satu angka
+    ids.forEach(i=>document.getElementById(i).value = v[i] ? v[i] : '');
+    document.getElementById('set-note').value=d.note||'';
+    document.getElementById('set-modal-src').textContent='';
+    document.getElementById('set-status').innerHTML='<span style="color:var(--g)">✓ Data '+setDMY(date)+' sudah ada'+(d.kind==='legacy'?' (format lama)':'')+' — bisa diedit</span>';
   } else {
-    document.getElementById('set-modal').value='';
-    document.getElementById('set-qris').value='';
+    document.getElementById('set-modal').value = prevModal!=null ? prevModal : SET_MODAL_DEFAULT;
+    document.getElementById('set-modal-src').textContent = prevModal!=null ? '(ditinggal '+setDMY(prev.data.deposit_date)+')' : '(default)';
+    document.getElementById('set-modal-next').value = '';
+    ids.forEach(i=>document.getElementById(i).value='');
     document.getElementById('set-note').value='';
   }
   renderDenoms(); calcSetoran();
@@ -6160,41 +6225,88 @@ async function loadSetoran(){
 async function saveSetoran(){
   const date=document.getElementById('set-date').value;
   if(!date){ alert('Pilih tanggal dulu'); return; }
-  const c=calcSetoran();
+  const c=calcSetoran(), isD=branch==='delima';
+  if (!isD && c.laci===0 && !confirm('Uang di laci masih 0. Tetap simpan?')) return;
   const btn=event&&event.target?event.target:null;
   if(btn){ btn.disabled=true; btn.textContent='Menyimpan...'; }
   const row={
-    branch_id:branch, deposit_date:date, modal:c.modal,
+    branch_id:branch, deposit_date:date, kind:'tutup', modal:c.modal, modal_next:c.modalNext,
     n1000:setoranData[1000]||0, n2000:setoranData[2000]||0, n5000:setoranData[5000]||0,
     n10000:setoranData[10000]||0, n20000:setoranData[20000]||0, n50000:setoranData[50000]||0, n100000:setoranData[100000]||0,
-    total_cash:c.cash, qris:c.qris, total_revenue:c.revenue, net_profit:c.net,
+    total_cash:c.laci, qris:c.qris, qris_mas:c.qm, qris_panin:c.qp, qris_shopee:c.qs, debit:c.db, transfer:c.tf,
+    cash_sales:c.cashSales, cash_home:c.cashHome, omzet:c.omzet, total_revenue:c.omzet, net_profit:c.omzet,
+    pos_cash:isD?+c.pos.cash:null, pos_qris:isD?+c.pos.qris:null, pos_debit:isD?+c.pos.debit:null, pos_transfer:isD?+c.pos.transfer:null,
+    pos_gofood:isD?+c.pos.gofood:null, pos_tiktok:isD?+c.pos.tiktok:null, selisih:isD?c.selisih:null,
     note:document.getElementById('set-note').value, created_by:currentUser.nama, updated_at:new Date().toISOString()
   };
-  // simpan ke Supabase (upsert per cabang+tanggal)
   const { error } = await sb.from('daily_deposits').upsert(row,{onConflict:'branch_id,deposit_date'});
-  if(btn){ btn.disabled=false; btn.textContent='💾 Simpan Setoran'; }
+  if(btn){ btn.disabled=false; btn.textContent='💾 Simpan Tutup Harian'; }
   if(error){ document.getElementById('set-status').innerHTML='<span style="color:var(--r)">Gagal: '+error.message+'</span>'; return; }
-  document.getElementById('set-status').innerHTML='<span style="color:var(--g)">✓ Tersimpan di app</span>';
+  document.getElementById('set-status').innerHTML='<span style="color:var(--g)">✓ Tersimpan di app · notif terkirim ke Telegram</span>';
   inputDirty=false;
-  // kirim ke Google Sheet (kalau URL sudah diisi)
   sendToSheet(row);
 }
 
-// kirim ke Google Apps Script (fire-and-forget; ga blokir kalau gagal)
+// Google Sheet: tab "Tutup Harian" (baris per cabang+tanggal ditimpa)
 function sendToSheet(row){
-  const url=getSheetUrl();
-  const noteEl=document.getElementById('set-sheet-note');
-  if(!url){ if(noteEl) noteEl.textContent='(Google Sheet belum diaktifkan — atur di Pengaturan)'; return; }
-  const payload={
-    tanggal:row.deposit_date, cabang:BRANCHES[row.branch_id]||row.branch_id, modal:row.modal,
-    r1000:row.n1000, r2000:row.n2000, r5000:row.n5000, r10000:row.n10000, r20000:row.n20000, r50000:row.n50000, r100000:row.n100000,
-    total_cash:row.total_cash, qris:row.qris, total_revenue:row.total_revenue, untung_bersih:row.net_profit,
-    catatan:row.note||'', oleh:row.created_by||''
-  };
-  if(noteEl) noteEl.textContent='Mengirim ke Google Sheet...';
-  fetch(url,{ method:'POST', mode:'no-cors', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(payload) })
-    .then(()=>{ if(noteEl) noteEl.textContent='✓ Terkirim ke Google Sheet'; })
-    .catch(()=>{ if(noteEl) noteEl.textContent='⚠️ Gagal kirim ke Sheet (data tetap aman di app)'; });
+  const H=['Tanggal','Cabang','Modal awal','Uang di laci','Modal ditinggal','Penjualan cash','QRIS Bank Mas','QRIS Panin','QRIS ShopeePay','QRIS (POS)','Debit','Transfer','GoFood','TikTok','Omzet','Dibawa pulang / disimpan','Selisih laci vs POS','Catatan','Oleh'];
+  const isD=row.branch_id==='delima';
+  sheetPush('Tutup Harian', H, ['Tanggal','Cabang'], [[setDMY(row.deposit_date), BRANCHES[row.branch_id]||row.branch_id, row.modal, row.total_cash, row.modal_next, row.cash_sales,
+    isD?'':row.qris_mas, isD?'':row.qris_panin, isD?'':row.qris_shopee, isD?row.pos_qris:'', row.debit, row.transfer, isD?row.pos_gofood:'', isD?row.pos_tiktok:'',
+    row.omzet, row.cash_home, isD?row.selisih:'', row.note||'', row.created_by||'']], 'set-sheet-note', false);
+}
+
+// ---------- Setor ke Melur ----------
+async function setorLoad(){
+  const box=document.getElementById('set-pane-setor'); uiLoading(box,'Memuat...');
+  const canMgr = currentUser && (currentUser.role==='master'||currentUser.role==='manager');
+  const [u,h] = await Promise.all([ sb.rpc('cash_unsent',{p_branch:'delima'}), sb.from('cash_transfers').select('*').order('transfer_date',{ascending:false}).order('id',{ascending:false}).limit(30) ]);
+  const un=u.data||{total:0}, hist=h.data||[];
+  const pill=x=>x.status==='diterima'?'<span style="background:#dcf3e3;border-radius:20px;padding:2px 8px;font-size:11px">✓ diterima'+(x.received_by?' '+finEsc(x.received_by):'')+'</span>':x.status==='batal'?'<span style="background:#eee;border-radius:20px;padding:2px 8px;font-size:11px">batal</span>':'<span style="background:#fff1cc;border-radius:20px;padding:2px 8px;font-size:11px">menunggu Melur</span>';
+  let html='';
+  if (branch==='delima') {
+    const over = (+un.total)>=1500000;
+    html+='<div class="set-card" style="'+(over?'background:#fff8e6;border-color:#f0d27a':'')+'"><div class="set-card-head">Saldo belum disetor</div><div style="font-size:22px;font-weight:800;color:var(--primary,#7B2D3A)">'+setRp(un.total)+'</div>'
+      +'<div style="font-size:12px;color:var(--text2)">Cash '+setDMY(un.from)+' – '+setDMY(un.to)+(over?' · 🔔 sudah ≥ Rp1.500.000, waktunya setor':'')+'</div></div>'
+      +'<div class="set-card"><div class="set-card-head">💸 Catat setor</div>'
+      +'<label class="set-lbl">Tanggal</label><input class="set-inp" type="date" id="st-date" value="'+finTodayWIB()+'">'
+      +'<label class="set-lbl" style="margin-top:8px">Jumlah disetor</label><input class="set-inp mono" type="number" inputmode="numeric" id="st-amt" value="'+(+un.total>0?Math.round(un.total):'')+'">'
+      +'<label class="set-lbl" style="margin-top:8px">Nama penyetor</label><input class="set-inp" id="st-name" value="'+finEsc(currentUser.nama||'')+'">'
+      +'<label class="set-lbl" style="margin-top:8px">Catatan (opsional)</label><input class="set-inp" id="st-note">'
+      +'<div style="font-size:11px;color:var(--text3);margin:6px 0">Periode yang dicakup: '+setDMY(un.from)+' – '+setDMY(un.to)+'</div>'
+      +'<div id="st-msg" style="font-size:12px;text-align:center;margin:6px 0"></div>'
+      +'<button class="save-btn save-in" style="width:100%" onclick="setorSave(\''+un.from+'\',\''+un.to+'\')">💸 Catat setor</button></div>';
+  } else {
+    const pend=hist.filter(x=>x.status==='menunggu');
+    html+='<div class="set-card"><div class="set-card-head">📥 Menunggu konfirmasi</div>'+(pend.length?pend.map(x=>'<div class="set-sum-row" style="align-items:center"><span><b>'+setRp(x.amount)+'</b><br><small>'+setDMY(x.transfer_date)+' · periode '+setDMY(x.period_from)+'–'+setDMY(x.period_to)+' · '+finEsc(x.sender_name||'-')+'</small></span><button class="mini-btn" onclick="setorTerima('+x.id+')">✓ Terima</button></div>').join(''):'<div style="font-size:13px;color:var(--text3)">Tidak ada setoran yang menunggu</div>')+'</div>'
+      +'<div class="set-card"><div class="set-card-head">Saldo Delima belum disetor</div><div class="mono" style="font-weight:700">'+setRp(un.total)+'</div><div style="font-size:12px;color:var(--text3)">'+setDMY(un.from)+' – '+setDMY(un.to)+'</div></div>';
+  }
+  html+='<div class="set-card"><div class="set-card-head">Riwayat setoran</div>'+(hist.length?hist.map(x=>'<div class="set-sum-row" style="align-items:center;border-top:1px solid var(--border);padding-top:6px"><span>'+setDMY(x.transfer_date)+' · <b>'+setRp(x.amount)+'</b><br><small>periode '+setDMY(x.period_from)+'–'+setDMY(x.period_to)+' · '+finEsc(x.sender_name||'-')+(x.note?' · '+finEsc(x.note):'')+'</small></span><span>'+pill(x)+(x.status==='menunggu'&&canMgr?' <button class="mini-btn" onclick="setorBatal('+x.id+')">batal</button>':'')+'</span></div>').join(''):'<div style="font-size:13px;color:var(--text3)">Belum ada setoran</div>')+'</div>'
+    +'<div style="font-size:11px;color:var(--text3);text-align:center" id="st-sheet-note"></div>';
+  box.innerHTML=html;
+  setorSheet(hist);
+}
+async function setorSave(from,to){
+  const amt=parseInt(document.getElementById('st-amt').value)||0, date=document.getElementById('st-date').value, name=document.getElementById('st-name').value.trim();
+  const msg=document.getElementById('st-msg'), say=t=>{ msg.innerHTML='<span style="color:var(--r)">'+t+'</span>'; };
+  if(!date) return say('Isi tanggal'); if(amt<=0) return say('Isi jumlah disetor'); if(!name) return say('Isi nama penyetor');
+  const r=await sb.from('cash_transfers').insert({from_branch:'delima',to_branch:'melur',transfer_date:date,amount:amt,sender_name:name,period_from:from,period_to:to,note:document.getElementById('st-note').value.trim()||null,created_by:currentUser.nama});
+  if(r.error) return say('Gagal: '+r.error.message);
+  setorLoad();
+}
+async function setorTerima(id){
+  if(!confirm('Konfirmasi uang setoran ini sudah diterima di Melur?')) return;
+  const r=await sb.from('cash_transfers').update({status:'diterima',received_by:currentUser.nama,received_at:new Date().toISOString()}).eq('id',id).eq('status','menunggu');
+  if(r.error) return alert('Gagal: '+r.error.message); setorLoad();
+}
+async function setorBatal(id){
+  if(!confirm('Batalkan catatan setoran ini? Saldo belum disetor akan kembali.')) return;
+  const r=await sb.from('cash_transfers').update({status:'batal'}).eq('id',id).eq('status','menunggu');
+  if(r.error) return alert('Gagal: '+r.error.message); setorLoad();
+}
+function setorSheet(hist){
+  const rows=hist.filter(x=>x.status!=='batal').map(x=>[x.id, setDMY(x.transfer_date), x.amount, x.sender_name||'', setDMY(x.period_from)+' – '+setDMY(x.period_to), x.status, x.received_by||'', x.note||'']);
+  sheetPush('Setor ke Melur', ['ID','Tanggal','Jumlah','Penyetor','Periode','Status','Diterima oleh','Catatan'], ['ID'], rows, 'st-sheet-note', true);
 }
 
 // kirim tabel ke Google Sheet (tab bernama). Baris dengan kunci sama ditimpa, bukan ditambah.
@@ -7120,15 +7232,18 @@ async function renderRiwayatAdmin(){
 
   // ---------- Setoran ----------
   function setCollect(){
-    var o={date:(el('set-date')||{}).value,modal:(el('set-modal')||{}).value,qris:(el('set-qris')||{}).value,note:(el('set-note')||{}).value,den:Object.assign({},setoranData)};
-    var any=o.modal||o.qris||o.note||Object.keys(o.den).some(function(k){ return o.den[k]>0; });
+    var F=['set-modal-next','set-qris-mas','set-qris-panin','set-qris-shopee','set-debit','set-transfer'], f={};
+    F.forEach(function(i){ f[i]=(el(i)||{}).value||''; });
+    var o={date:(el('set-date')||{}).value,modal:(el('set-modal')||{}).value,f:f,note:(el('set-note')||{}).value,den:Object.assign({},setoranData)};
+    var any=o.note||F.some(function(i){ return f[i]; })||Object.keys(o.den).some(function(k){ return o.den[k]>0; });
     return any?o:null;
   }
   function setSave(){ try{ var c=setCollect(); if(c) dSave('setoran:'+branch,c); }catch(_){} }
   window.draftRestoreSetoran=function(){
     var r=dGet('setoran:'+branch), d=r&&r.d; if(!d) return;
     if(!confirm('Ada isian setoran yang belum disimpan (terakhir '+jam(r.t)+').\n\nOK = lanjutkan yang tadi\nBatal = mulai baru')){ dClear('setoran:'+branch); return; }
-    if(d.date) el('set-date').value=d.date; el('set-modal').value=d.modal||''; el('set-qris').value=d.qris||''; el('set-note').value=d.note||'';
+    if(d.date) el('set-date').value=d.date; el('set-modal').value=d.modal||''; el('set-note').value=d.note||'';
+    Object.keys(d.f||{}).forEach(function(i){ if(el(i)) el(i).value=d.f[i]; });
     Object.keys(d.den||{}).forEach(function(k){ setoranData[k]=d.den[k]; }); renderDenoms(); calcSetoran();
   };
   var _ss=saveSetoran; saveSetoran=async function(){ var k='setoran:'+branch; await _ss(); try{ if((el('set-status').innerHTML||'').indexOf('Tersimpan')>=0) dClear(k); }catch(_){} };
