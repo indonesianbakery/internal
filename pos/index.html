@@ -353,6 +353,19 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 .po-sug div{padding:10px 12px;border-bottom:1px solid var(--border);cursor:pointer;font-size:14px;}
 .po-sug div:last-child{border-bottom:none;}
 .po-sug small{color:var(--text2);margin-left:6px;}
+/* ===== RIWAYAT 2 KOLOM (layar lebar): kiri daftar, kanan struk ===== */
+#rw-view{display:none;}
+@media (min-width:900px){
+  #sheet-riwayat .sheet{max-width:min(96vw,1100px) !important; height:88vh; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:18px; align-content:start; overflow:hidden;}
+  #sheet-riwayat .sheet > *{grid-column:1;}
+  #sheet-riwayat .sheet > .sheet-close{grid-column:2; justify-self:end;}
+  #sheet-riwayat #riwayat-list{overflow-y:auto; min-height:0; max-height:calc(88vh - 230px);}
+  #rw-view{display:block; grid-column:2 !important; grid-row:2 / span 20; overflow-y:auto; max-height:calc(88vh - 70px); border-left:1.5px solid var(--border); padding-left:16px;}
+  #rw-view .sheet{max-width:none !important; max-height:none; border-radius:0; padding:0; overflow:visible; box-shadow:none;}
+  #rw-view .sheet-close, #rw-view #rc-next{display:none !important;}
+  #rw-empty{color:var(--text2); text-align:center; padding:60px 10px; font-size:14px;}
+  .rw-sel{background:var(--g-light, #f6ecee); border-radius:10px;}
+}
 </style>
 </head>
 <body>
@@ -406,7 +419,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12l</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12m</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -793,13 +806,14 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 
 <div class="sheet-overlay" id="sheet-riwayat">
   <div class="sheet">
-    <button class="sheet-close" onclick="closeSheet('sheet-riwayat')">✕</button>
+    <button class="sheet-close" onclick="rcUndock();closeSheet('sheet-riwayat')">✕</button>
     <div class="sheet-title">📜 Riwayat Transaksi</div>
     <input type="date" id="riwayat-date" onchange="openRiwayat()" style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-family:inherit;font-size:14px;margin-bottom:8px;">
     <button class="sheet-btn ghost" id="btn-manual-tx" onclick="openManualSheet()" style="display:none;margin:0 0 8px;">➕ Tambah Transaksi Manual</button>
     <button class="sheet-btn ghost" onclick="openCrSheet()" style="margin:0 0 8px;">🧾 Input Rekap Cash Register</button>
     <div class="sheet-sub" id="riwayat-sub"></div>
     <div id="riwayat-list"></div>
+    <div id="rw-view"><div id="rw-empty">👈 Pilih transaksi buat lihat struknya di sini</div></div>
   </div>
 </div>
 
@@ -1515,7 +1529,7 @@ function startEditTx(){
   discountTotal = Math.max(0,(Number(r.discount_total)||0)-(Number(r.gofood_promo)||0)-(Number(r.gofood_commission)||0)-(Number(r.tiktok_promo)||0)-(Number(r.tiktok_fee)||0));
   channel = r.payment_method==='gofood' ? 'gofood' : r.payment_method==='tiktok' ? 'tiktok' : (r.price_list_id && priceLists.find(x=>x.id===r.price_list_id) ? 'pl:'+r.price_list_id : 'toko'); renderChannel();
   txMode.customer = r.customer_name || null;
-  closeSheet('sheet-receipt');
+  closeSheet('sheet-receipt'); if(window._rcDock){ rcUndock(); closeSheet('sheet-riwayat'); }
   renderTxBanner(); updateCartBar(); renderProducts(); openCart();
 }
 function openManualSheet(){
@@ -2539,6 +2553,7 @@ async function _confirmPayment(){
 }
 
 async function openRiwayat(){
+  if(window._rcDock) rcUndock();
   const today = new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
   const dInp = document.getElementById('riwayat-date');
   if(!dInp.value) dInp.value = today;
@@ -2594,6 +2609,12 @@ function lihatStruk(id){
     change: r.cash_change!=null?Number(r.cash_change):null,
     payments: r.payments || null, txId: r.id, ts: new Date(r.created_at), cashier: r.cashier_name, fromHistory: true, customer: r.customer_name || null, token: r.receipt_token || null
   };
+  if(rwWide()){
+    rcDock(); showReceipt();
+    document.querySelectorAll('#riwayat-list .rw-sel').forEach(x=>x.classList.remove('rw-sel'));
+    const row = document.querySelector('#riwayat-list [onclick="lihatStruk('+id+')"]'); if(row && row.parentElement) row.parentElement.classList.add('rw-sel');
+    return;
+  }
   closeSheet('sheet-riwayat');
   showReceipt();
 }
@@ -2604,7 +2625,7 @@ const BRANCH_ADDR = {
 };
 function showReceipt(){
   const r = lastReceiptData;
-  document.getElementById('rc-title').textContent = '✅ Transaksi Berhasil';
+  document.getElementById('rc-title').textContent = r.fromHistory ? '🧾 Struk #'+r.txId : '✅ Transaksi Berhasil';
   document.getElementById('rc-sub').textContent = r.offline ? 'Struk transaksi · 📴 belum terkirim, nanti otomatis' : 'Struk transaksi';
   document.getElementById('rc-next').textContent = 'Transaksi Baru';
   document.getElementById('btn-edit-tx').style.display = (canManageTx() && r.fromHistory) ? '' : 'none';
@@ -2641,7 +2662,7 @@ function showReceipt(){
     box.appendChild(cv); body.appendChild(box);
     const cap = document.createElement('div'); cap.className='rc-qr-cap'; cap.style.cssText='text-align:center;font-size:11px;'; cap.textContent='Scan untuk struk digital'; body.appendChild(cap);
   }
-  openSheet('sheet-receipt');
+  if(window._rcDock && document.getElementById('sheet-riwayat').classList.contains('open') && r.fromHistory){ } else { if(window._rcDock) rcUndock(); openSheet('sheet-receipt'); }
 }
 
 // ===== HALAMAN STRUK DIGITAL (dibuka pembeli dari QR, tanpa login) =====
@@ -2826,6 +2847,18 @@ async function shareReceiptPDF(){
 function printThermal(){
   const b64 = bytesToB64(buildReceiptBytes());
   location.href = 'intent:base64,' + b64 + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+}
+function rwWide(){ return window.innerWidth >= 900; }
+function rcDock(){
+  const v = document.getElementById('rw-view'), sh = document.querySelector('#sheet-receipt > .sheet') || document.querySelector('#rw-view > .sheet');
+  if(sh && sh.parentElement !== v){ v.appendChild(sh); }
+  const e = document.getElementById('rw-empty'); if(e) e.style.display='none';
+  window._rcDock = true;
+}
+function rcUndock(){
+  const sh = document.querySelector('#rw-view > .sheet'); if(sh) document.getElementById('sheet-receipt').appendChild(sh);
+  const e = document.getElementById('rw-empty'); if(e) e.style.display='';
+  window._rcDock = false;
 }
 function closeReceiptSheet(){ closeSheet('sheet-receipt'); renderProducts(); if(currentUser && currentBranch && !currentShift) openShiftOpenSheet(); }
 
