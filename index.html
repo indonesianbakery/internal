@@ -4435,8 +4435,7 @@ function viewShipmentDetail(id) { openConfirmShipment(id, true); }
 function setPeriod(days,el){ dashPeriod=days; document.querySelectorAll('.period-btn').forEach(b=>b.classList.remove('active')); el.classList.add('active'); loadDashboard(); }
 async function loadDashboard() {
   document.getElementById('dash-branch').textContent = BRANCHES[branch];
-  document.getElementById('rank-list').innerHTML='<div class="loading"><div class="spinner"></div></div>';
-  document.getElementById('daily-list').innerHTML='<div class="loading"><div class="spinner"></div></div>';
+  ['rank-list','daily-list'].forEach(id=>{ const el=document.getElementById(id); if(!el.children.length || el.querySelector('.loading')) el.innerHTML='<div class="loading"><div class="spinner"></div></div>'; });
   const { data: rank } = await sb.rpc('get_top_sold',{p_branch_id:branch,p_days:dashPeriod});
   if (rank&&rank.length) {
     const max=rank[0].total_sold;
@@ -4448,6 +4447,7 @@ async function loadDashboard() {
   const { data: hist } = await sb.rpc('get_daily_history',{p_branch_id:branch,p_days:dashPeriod});
   const { data: summary } = await sb.rpc('get_daily_summary',{p_branch_id:branch,p_days:dashPeriod});
   renderDailyHistory(hist||[], summary||[]);
+  if (scrPending==='dashboard' && modalLockY===null) window.scrollTo(0, scrPos.dashboard||0);
 }
 function renderDailyHistory(rows, summary) {
   summary = summary||[];
@@ -4697,10 +4697,11 @@ function modalLockSync(){
 }
 new MutationObserver(modalLockSync).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['class']});
 // ingat posisi scroll tiap layar, supaya kembali ke posisi semula (bukan ke atas)
-const scrPos = {}; let scrCur = null;
+const scrPos = {}; let scrCur = null, scrPending = null;
 function scrRestore(name){
-  const y = scrPos[name]||0; if (!y) { window.scrollTo(0,0); return; }
-  let moved=false; const mark=()=>{ moved=true; };
+  const y = scrPos[name]||0; if (!y) { scrPending=null; window.scrollTo(0,0); return; }
+  scrPending = name; setTimeout(()=>{ if(scrPending===name) scrPending=null; }, 6000);
+  let moved=false; const mark=()=>{ moved=true; scrPending=null; };
   window.addEventListener('touchstart',mark,{once:true,passive:true}); window.addEventListener('wheel',mark,{once:true,passive:true});
   [0,120,400,900,1600].forEach(t=>setTimeout(()=>{ if(!moved && scrCur===name) window.scrollTo(0,y); },t));
 }
