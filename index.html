@@ -5779,7 +5779,8 @@ async function renderKoreksi(){
   const ft=document.getElementById('kor-filter-type').value;
   const fd=document.getElementById('kor-filter-date').value;
   document.getElementById('kor-branch-lbl').textContent=BRANCHES[branch];
-  document.getElementById('kor-list').innerHTML='<div class="loading"><div class="spinner"></div>Memuat...</div>';
+  const korEl=document.getElementById('kor-list'), korY=(modalLockY!==null?null:window.scrollY);
+  if(!korEl.querySelector('.kor-acts')) korEl.innerHTML='<div class="loading"><div class="spinner"></div>Memuat...</div>';
   let q=sb.from('stock_movements').select('id,product_id,branch_id,type,qty,user_name,movement_date,created_at').eq('branch_id',branch).order('created_at',{ascending:false}).limit(500);
   const { data } = await q;
   _korRows = (data||[]).filter(m=>{
@@ -5801,6 +5802,7 @@ async function renderKoreksi(){
   }).join('');
   if(!_korRows.length) html='<div class="empty">Belum ada catatan</div>';
   document.getElementById('kor-list').innerHTML=html;
+  if (korY && modalLockY===null) window.scrollTo(0,korY);
 }
 let _korEditId=null;
 function openKoreksiAdd(){
