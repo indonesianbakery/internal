@@ -541,6 +541,7 @@ body.font-xl{zoom:1.25;}
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:100;display:none;align-items:flex-end;justify-content:center;}
 .modal-overlay.open{display:flex;}
 .modal-overlay{overscroll-behavior:contain;}
+.ui-refreshing{opacity:.55;pointer-events:none;transition:opacity .15s;}
 .modal-sheet,.pp-sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}
 .modal-sheet{background:white;border-radius:20px 20px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:480px;}
 .modal-title{font-size:16px;font-weight:600;margin-bottom:4px;}
@@ -2612,7 +2613,7 @@ async function openInput(mode) {
   btn.className = 'save-btn save-in';
   btn.textContent = _tutup ? '\uD83C\uDF19 Simpan Hitungan Malam' : '\uD83D\uDCBE Simpan';
   show('input');
-  document.getElementById('input-list').innerHTML = '<div class="loading"><div class="spinner"></div>Memuat...</div>';
+  uiLoading(document.getElementById('input-list'),'Memuat...');
   // selalu ambil data terbaru (produk baru / aktif-nonaktif / stok) tiap kali layar ini dibuka
   await Promise.all([loadProducts(), loadStockNow()]);
   // notify produk yang perlu ditarik/diretur (cuma di mode masuk, tempat retur)
@@ -2873,7 +2874,7 @@ async function openShelfReport() {
   if (!EXPIRY_ON) return;
   show('shelf');
   const wrap = document.getElementById('shelf-report-body');
-  wrap.innerHTML = '<div class="loading"><div class="spinner"></div>Memuat...</div>';
+  uiLoading(wrap,'Memuat...');
   const today = new Date(); today.setHours(0,0,0,0);
   const { data: batches } = await sb.from('product_batches')
     .select('*,products(name,shelf_life_days)').eq('branch_id',branch);
@@ -2995,7 +2996,7 @@ async function finFetchEstimate(from,to,branches){
 }
 async function loadKeuangan(){
   const {from,to}=finRange(), brs=finBranches();
-  ['ringkasan','penjualan','pengeluaran'].forEach(x=>{ document.getElementById('fin-tab-'+x).innerHTML='<div class="loading"><div class="spinner"></div>Memuat...</div>'; });
+  ['ringkasan','penjualan','pengeluaran'].forEach(x=>{ uiLoading(document.getElementById('fin-tab-'+x),'Memuat...'); });
   const [dep,pos,est,exp] = await Promise.all([
     sb.from('daily_deposits').select('deposit_date,branch_id,net_profit,total_cash,qris,modal').in('branch_id',brs).gte('deposit_date',from).lte('deposit_date',to),
     finFetchPos(from,to,brs),
@@ -3312,7 +3313,7 @@ function masukRange(){
 async function loadMasuk(){
   ['due','nota','lap'].forEach(t=>{ const b=document.getElementById('mtab-'+t); if(b) b.classList.toggle('active',t===masukTab); });
   const body=document.getElementById('masuk-body');
-  body.innerHTML='<div class="loading"><div class="spinner"></div>Memuat...</div>';
+  uiLoading(body,'Memuat...');
   let q=sb.from('purchases').select('*, purchase_items(*)');
   if (masukTab==='due') q=q.eq('status','belum').order('due_date',{ascending:true,nullsFirst:false}).limit(500);
   else { const r=masukRange(); q=q.gte('purchase_date',r.from).lte('purchase_date',r.to).order('purchase_date',{ascending:false}).order('id',{ascending:false}).limit(1000); }
@@ -4350,12 +4351,12 @@ function renderShipTabs() {
 }
 function setShipTab(t) { shipTab=t; renderShipTabs(); if(t==='masuk') loadShipMasuk(); else loadShipKirim(); }
 async function loadShipMasuk() {
-  document.getElementById('ship-list').innerHTML = '<div class="loading"><div class="spinner"></div>Memuat...</div>';
+  uiLoading(document.getElementById('ship-list'),'Memuat...');
   const { data } = await sb.from('shipments').select('*').eq('to_branch',branch).order('created_at',{ascending:false}).limit(50);
   renderShipList(data||[], true);
 }
 async function loadShipKirim() {
-  document.getElementById('ship-list').innerHTML = '<div class="loading"><div class="spinner"></div>Memuat...</div>';
+  uiLoading(document.getElementById('ship-list'),'Memuat...');
   const { data } = await sb.from('shipments').select('*').eq('from_branch','melur').order('created_at',{ascending:false}).limit(50);
   renderShipList(data||[], false);
 }
@@ -4681,6 +4682,15 @@ function buildWaReport() {
 }
 
 // ===== ROUTER =====
+// tampilkan "memuat" tanpa mengosongkan isi lama (supaya layar tidak loncat ke atas)
+function uiLoading(el,msg){
+  if(typeof el==='string') el=document.getElementById(el); if(!el) return;
+  const has = el.children.length && !el.querySelector(':scope > .loading');
+  if (!has) { el.innerHTML='<div class="loading"><div class="spinner"></div>'+(msg||'')+'</div>'; return; }
+  el.classList.add('ui-refreshing');
+  const done=()=>{ el.classList.remove('ui-refreshing'); mo.disconnect(); };
+  const mo=new MutationObserver(done); mo.observe(el,{childList:true}); setTimeout(done,15000);
+}
 // kunci layar belakang saat popup terbuka & kembalikan ke posisi yang sama saat ditutup (aman di iPhone/iPad)
 let modalLockY = null;
 function modalLockSync(){
@@ -4733,7 +4743,7 @@ function show(name) {
 
 // ===== ADMIN =====
 async function loadUsers() {
-  document.getElementById('user-list').innerHTML='<div class="loading"><div class="spinner"></div></div>';
+  uiLoading(document.getElementById('user-list'),'');
   const { data: rows, error } = await sb.from('profiles').select('*').order('full_name');
   if(error){ document.getElementById('user-list').innerHTML='<div class="empty">Gagal memuat</div>'; return; }
   const isMaster=currentUser.role==='master';
@@ -6894,7 +6904,7 @@ function openShiftTemplate(){ show('shifttemplate'); applyBranchLock('tmpl', tmp
 function setTmplBranch(b,el){ tmplBranch=b; document.querySelectorAll('#tmpl-branch-tabs button').forEach(x=>x.classList.remove('active')); el.classList.add('active'); renderTmplList(); }
 async function renderTmplList(){
   const wrap=document.getElementById('tmpl-list');
-  wrap.innerHTML='<div class="loading"><div class="spinner"></div></div>';
+  uiLoading(wrap,'');
   const { data, error } = await sb.from('shift_templates').select('*').eq('branch_id',tmplBranch).order('start_time');
   if(error){ wrap.innerHTML='<div class="empty">Gagal memuat</div>'; return; }
   if(!data.length){ wrap.innerHTML='<div class="empty">Belum ada shift di cabang ini</div>'; return; }
@@ -7718,7 +7728,7 @@ function mktEffect(start,end,methods,brs){
 async function mktLoad(){
   const box=document.getElementById('mkt-body'); if(!box) return;
   if(!mktCan()){ box.innerHTML='<div class="empty">Khusus Super Admin</div>'; return; }
-  box.innerHTML='<div class="loading"><div class="spinner"></div>Memuat...</div>';
+  uiLoading(box,'Memuat...');
   const [p,k,a]=await Promise.all([ sb.from('mkt_promos').select('*').order('start_date',{ascending:false}), sb.from('mkt_kols').select('*').order('created_at',{ascending:false}), sb.from('mkt_ads').select('*').order('start_date',{ascending:false}) ]);
   const err=p.error||k.error||a.error; if(err){ box.innerHTML='<div class="empty">Gagal memuat: '+finEsc(err.message)+'</div>'; return; }
   mktData.promos=p.data||[]; mktData.kols=k.data||[]; mktData.ads=a.data||[];
@@ -7845,7 +7855,7 @@ async function openPesanan(){
   show('pesanan'); await ordLoad();
 }
 async function ordLoad(){
-  const box=document.getElementById('ord-body'); box.innerHTML='<div class="loading"><div class="spinner"></div>Memuat...</div>';
+  const box=document.getElementById('ord-body'); uiLoading(box,'Memuat...');
   const o=await sb.from('branch_orders').select('*').eq('order_date',ordDate).eq('from_branch',ordFrom).eq('to_branch',ordTo).maybeSingle();
   if (o.error) { box.innerHTML='<div class="empty">Gagal: '+finEsc(o.error.message)+'</div>'; return; }
   ordRow=o.data; ordItems={};
