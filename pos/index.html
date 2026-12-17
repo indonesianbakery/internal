@@ -419,7 +419,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12m</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12n</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -808,6 +808,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
   <div class="sheet">
     <button class="sheet-close" onclick="rcUndock();closeSheet('sheet-riwayat')">✕</button>
     <div class="sheet-title">📜 Riwayat Transaksi</div>
+    <div style="display:flex;gap:8px;margin-bottom:8px;"><input id="rw-find" inputmode="numeric" placeholder="🔎 Cari nomor nota, mis. 1710" onkeydown="if(event.key==='Enter')findNota()" style="flex:1;padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-family:inherit;font-size:14px;"><button class="sheet-btn ghost" style="margin:0;width:auto;padding:9px 14px;" onclick="findNota()">Cari</button></div>
     <input type="date" id="riwayat-date" onchange="openRiwayat()" style="width:100%;padding:9px 12px;border:1.5px solid var(--border);border-radius:9px;font-family:inherit;font-size:14px;margin-bottom:8px;">
     <button class="sheet-btn ghost" id="btn-manual-tx" onclick="openManualSheet()" style="display:none;margin:0 0 8px;">➕ Tambah Transaksi Manual</button>
     <button class="sheet-btn ghost" onclick="openCrSheet()" style="margin:0 0 8px;">🧾 Input Rekap Cash Register</button>
@@ -2552,6 +2553,24 @@ async function _confirmPayment(){
   btn.disabled = false; btn.textContent = 'Konfirmasi Bayar';
 }
 
+// cari nota pakai nomor transaksi (tanggal & cabang apa aja)
+async function findNota(){
+  const n = parseInt(String(document.getElementById('rw-find').value||'').replace(/\D/g,''));
+  if(!n){ toast('Ketik nomor nota'); return; }
+  const { data: r, error } = await sb.from('pos_transactions').select('*, pos_transaction_items(*)').eq('id', n).maybeSingle();
+  if(error){ toast('Gagal cari: '+error.message); return; }
+  if(!r){
+    const { data: a } = await sb.from('pos_tx_audit').select('action,reason,by_name,at').eq('tx_id', n).eq('action','batal').maybeSingle();
+    toast(a ? 'Nota #'+n+' sudah dibatalkan oleh '+(a.by_name||'-')+(a.reason?' · '+a.reason:'') : 'Nota #'+n+' gak ketemu');
+    return;
+  }
+  if(r.branch_id !== currentBranch) toast('Nota #'+n+' dari cabang '+(BRANCHES[r.branch_id]||r.branch_id));
+  document.getElementById('riwayat-date').value = new Date(r.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
+  await openRiwayat();
+  window._rwRows = window._rwRows || [];
+  if(!window._rwRows.find(x=>x.id===r.id)) window._rwRows.push(r);
+  lihatStruk(r.id);
+}
 async function openRiwayat(){
   if(window._rcDock) rcUndock();
   const today = new Date().toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
