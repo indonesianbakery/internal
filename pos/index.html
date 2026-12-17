@@ -356,9 +356,9 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 /* ===== RIWAYAT 2 KOLOM (layar lebar): kiri daftar, kanan struk ===== */
 #rw-view{display:none;}
 @media (min-width:900px){
-  #sheet-riwayat .sheet{max-width:min(96vw,1100px) !important; height:88vh; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:18px; align-content:start; overflow:hidden;}
-  #sheet-riwayat .sheet > *{grid-column:1;}
-  #sheet-riwayat .sheet > .sheet-close{grid-column:2; justify-self:end;}
+  #sheet-riwayat > .sheet{max-width:min(96vw,1100px) !important; height:88vh; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); column-gap:18px; align-content:start; overflow:hidden;}
+  #sheet-riwayat > .sheet > *{grid-column:1;}
+  #sheet-riwayat > .sheet > .sheet-close{grid-column:2; justify-self:end;}
   #sheet-riwayat #riwayat-list{overflow-y:auto; min-height:0; max-height:calc(88vh - 230px);}
   #rw-view{display:block; grid-column:2 !important; grid-row:2 / span 20; overflow-y:auto; max-height:calc(88vh - 70px); border-left:1.5px solid var(--border); padding-left:16px;}
   #rw-view .sheet{max-width:none !important; max-height:none; border-radius:0; padding:0; overflow:visible; box-shadow:none;}
@@ -366,6 +366,19 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
   #rw-empty{color:var(--text2); text-align:center; padding:60px 10px; font-size:14px;}
   .rw-sel{background:var(--g-light, #f6ecee); border-radius:10px;}
 }
+/* ===== TAMPILAN NOTA DI LAYAR (riwayat): gampang dibaca, format struk cuma buat print ===== */
+@media screen{ .rc-on-screen #receipt-print{display:none;} .rc-on-screen.rc-show-print #receipt-print{display:block;} }
+#rc-screen{font-size:15px;}
+#rc-screen .rs-meta{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px;margin-bottom:12px;}
+#rc-screen .rs-meta span:nth-child(odd){color:var(--text2);}
+#rc-screen .rs-items{border-top:1.5px solid var(--border);}
+#rc-screen .rs-it{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--border);}
+#rc-screen .rs-it .q{color:var(--text2);font-size:13px;}
+#rc-screen .rs-it .v{font-weight:800;white-space:nowrap;font-family:'DM Mono',monospace;}
+#rc-screen .rs-row{display:flex;justify-content:space-between;padding:4px 0;font-size:14px;}
+#rc-screen .rs-tot{display:flex;justify-content:space-between;align-items:center;margin:8px 0;padding:12px 14px;background:var(--g-light,#f6ecee);border-radius:12px;font-weight:900;font-size:20px;}
+#rc-screen .rs-pay{display:inline-block;padding:4px 10px;border-radius:14px;background:#eef3ff;font-weight:800;font-size:13px;margin:2px 4px 2px 0;}
+#rc-screen .rs-toggle{background:none;border:none;color:var(--g);font-weight:800;font-family:inherit;font-size:13px;padding:8px 0;cursor:pointer;}
 </style>
 </head>
 <body>
@@ -419,7 +432,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12n</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12o</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -608,6 +621,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
     <button class="sheet-close" onclick="closeReceiptSheet()">✕</button>
     <div class="sheet-title" id="rc-title">✅ Transaksi Berhasil</div>
     <div class="sheet-sub" id="rc-sub">Struk transaksi</div>
+    <div id="rc-screen" class="hidden"></div>
     <div id="receipt-print">
       <div id="receipt-body"></div>
     </div>
@@ -2642,6 +2656,30 @@ const BRANCH_ADDR = {
   melur:  'Jl. Melur No.19D, Padang Bulan, Senapelan, Pekanbaru',
   delima: 'Jl. Delima No.28B, Tobek Godang, Pekanbaru'
 };
+function renderRcScreen(r){
+  const box = document.getElementById('rc-screen'), sheet = box.closest('.sheet');
+  const on = !!r.fromHistory;
+  box.classList.toggle('hidden', !on); sheet.classList.toggle('rc-on-screen', on); sheet.classList.remove('rc-show-print');
+  if(!on) return;
+  const PL = {cash:'💵 Cash', qris:'📱 QRIS', transfer:'🏦 Transfer', debit:'💳 Debit', gofood:'🟢 GoFood', split:'🔀 Split', dp:'📝 DP', tiktok:'🎵 TikTok'};
+  const esc = t=>String(t==null?'':t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  const qty = r.items.reduce((t,c)=>t+c.qty,0);
+  let h = '<div class="rs-meta"><span>Waktu</span><b>'+r.ts.toLocaleString('id-ID',{timeZone:'Asia/Jakarta',weekday:'short',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+'</b>'
+    + '<span>Kasir</span><b>'+esc(r.cashier||'-')+'</b>'
+    + (r.customer?'<span>Pelanggan</span><b>'+esc(r.customer)+'</b>':'')
+    + '<span>Isi</span><b>'+r.items.length+' jenis · '+qty+' item</b></div>';
+  h += '<div class="rs-items">'+r.items.map(c=>'<div class="rs-it"><div><div>'+esc(c.name)+(c.is_gift?' <b style="color:#1E7B34">(GRATIS)</b>':'')+'</div><div class="q">'+c.qty+' × '+rp(c.price)+(c.item_discount>0?' · diskon '+rp(c.item_discount):'')+'</div></div><div class="v">'+(c.is_gift?'Rp0':rp(c.price*c.qty-(c.item_discount||0)))+'</div></div>').join('')+'</div>';
+  h += '<div style="margin-top:8px"><div class="rs-row"><span>Subtotal</span><span>'+rp(r.subtotal)+'</span></div>'
+    + (r.discountTotal>0?'<div class="rs-row"><span>Diskon</span><span>−'+rp(r.discountTotal)+'</span></div>':'')
+    + (r.gfPromo>0?'<div class="rs-row"><span>Promo '+esc(r.plat||'')+'</span><span>−'+rp(r.gfPromo)+'</span></div>':'')
+    + (r.gfKomisi>0?'<div class="rs-row"><span>Komisi '+esc(r.plat||'')+'</span><span>−'+rp(r.gfKomisi)+'</span></div>':'')
+    + (r.ongkir>0?'<div class="rs-row"><span>🏍️ Ongkir</span><span>'+rp(r.ongkir)+'</span></div>':'')
+    + '</div><div class="rs-tot"><span>Total</span><span>'+rp(r.grand)+'</span></div>';
+  h += '<div>'+(r.payments&&r.payments.length ? r.payments.map(p=>'<span class="rs-pay">'+(PL[p.method]||p.method)+' '+rp(p.amount)+(p.name?' · '+esc(p.name):'')+'</span>').join('') : '<span class="rs-pay">'+(PL[r.payMethod]||r.payMethod)+'</span>')
+    + (r.cashReceived!=null?'<span class="rs-pay">Diterima '+rp(r.cashReceived)+'</span>':'') + (r.change>0?'<span class="rs-pay">Kembali '+rp(r.change)+'</span>':'') + (r.voucher?'<span class="rs-pay">Voucher '+esc(r.voucher)+'</span>':'') + '</div>';
+  h += '<button class="rs-toggle" onclick="const s=this.closest(\'.sheet\');s.classList.toggle(\'rc-show-print\');this.textContent=s.classList.contains(\'rc-show-print\')?\'▲ Sembunyikan format struk\':\'▼ Lihat format struk (buat print)\'">▼ Lihat format struk (buat print)</button>';
+  box.innerHTML = h;
+}
 function showReceipt(){
   const r = lastReceiptData;
   document.getElementById('rc-title').textContent = r.fromHistory ? '🧾 Struk #'+r.txId : '✅ Transaksi Berhasil';
@@ -2681,7 +2719,7 @@ function showReceipt(){
     box.appendChild(cv); body.appendChild(box);
     const cap = document.createElement('div'); cap.className='rc-qr-cap'; cap.style.cssText='text-align:center;font-size:11px;'; cap.textContent='Scan untuk struk digital'; body.appendChild(cap);
   }
-  if(window._rcDock && document.getElementById('sheet-riwayat').classList.contains('open') && r.fromHistory){ } else { if(window._rcDock) rcUndock(); openSheet('sheet-receipt'); }
+  renderRcScreen(r); if(window._rcDock && document.getElementById('sheet-riwayat').classList.contains('open') && r.fromHistory){ } else { if(window._rcDock) rcUndock(); openSheet('sheet-receipt'); }
 }
 
 // ===== HALAMAN STRUK DIGITAL (dibuka pembeli dari QR, tanpa login) =====
