@@ -12,6 +12,7 @@
 body{background:#f6f1f2;color:#2a1a1d;min-height:100vh}
 .top{background:#7B2D3A;color:#fff;padding:14px 16px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
 .top h1{font-size:18px;flex:1}
+.top .back{color:#fff;text-decoration:none;background:rgba(255,255,255,.15);border-radius:10px;padding:6px 12px;font-size:14px;font-weight:600;white-space:nowrap}
 .top .dot{width:10px;height:10px;border-radius:50%;background:#7CFC9A}
 .top .dot.off{background:#ff6b6b}
 .wrap{max-width:720px;margin:0 auto;padding:14px}
@@ -70,7 +71,7 @@ textarea{min-height:70px;resize:vertical}
 </style>
 </head>
 <body>
-<div class="top"><h1 id="title">Pesanan</h1><span class="dot" id="dot"></span></div>
+<div class="top"><a class="back" href="../" onclick="if(document.referrer&&document.referrer.indexOf(location.origin+'/internal/')===0&&history.length>1){history.back();return false;}">← Kembali</a><h1 id="title">Pesanan</h1><span class="dot" id="dot"></span></div>
 <div class="wrap" id="app"><p class="muted">Memuat…</p></div>
 
 <div id="alarm"><div class="big">🔔 PESANAN BARU</div><div class="who" id="aWho"></div><div class="its" id="aIts"></div><button onclick="acceptAlarm()">TERIMA</button></div>
