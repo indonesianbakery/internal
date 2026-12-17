@@ -540,7 +540,6 @@ body.font-xl{zoom:1.25;}
 /* MODAL */
 .modal-overlay{position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:100;display:none;align-items:flex-end;justify-content:center;}
 .modal-overlay.open{display:flex;}
-html:has(.modal-overlay.open),body:has(.modal-overlay.open){overflow:hidden;}
 .modal-overlay{overscroll-behavior:contain;}
 .modal-sheet,.pp-sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;}
 .modal-sheet{background:white;border-radius:20px 20px 0 0;padding:20px 20px calc(20px + env(safe-area-inset-bottom));width:100%;max-width:480px;}
@@ -2253,7 +2252,7 @@ async function saveUserPrefs() {
 }
 
 async function loadStockNow() {
-  const ovl=document.getElementById('overview-list'), keepY=window.scrollY;
+  const ovl=document.getElementById('overview-list'), keepY=(modalLockY!==null?null:window.scrollY);
   if (!ovl.querySelector('.ov-row')) ovl.innerHTML = '<div class="loading"><div class="spinner"></div>Memuat...</div>';
   const [{ data, error }, kemarinRes] = await Promise.all([
     sb.rpc('get_current_stock', { p_branch_id: branch }),
@@ -2278,7 +2277,7 @@ async function loadStockNow() {
   }
   pruneStockNow();
   renderOverview();
-  if (keepY && scrCur==='overview') window.scrollTo(0,keepY);
+  if (keepY && scrCur==='overview' && modalLockY===null) window.scrollTo(0,keepY);
 }
 
 function statusOf(n){ return n===0?'zero':n<=thresholdSedikit?'low':'ok'; }
@@ -4682,6 +4681,21 @@ function buildWaReport() {
 }
 
 // ===== ROUTER =====
+// kunci layar belakang saat popup terbuka & kembalikan ke posisi yang sama saat ditutup (aman di iPhone/iPad)
+let modalLockY = null;
+function modalLockSync(){
+  const anyOpen = !!document.querySelector('.modal-overlay.open');
+  const b = document.body;
+  if (anyOpen && modalLockY===null) {
+    modalLockY = window.scrollY;
+    b.style.position='fixed'; b.style.top=(-modalLockY)+'px'; b.style.left='0'; b.style.right='0'; b.style.width='100%';
+  } else if (!anyOpen && modalLockY!==null) {
+    const y = modalLockY; modalLockY = null;
+    b.style.position=''; b.style.top=''; b.style.left=''; b.style.right=''; b.style.width='';
+    window.scrollTo(0,y);
+  }
+}
+new MutationObserver(modalLockSync).observe(document.documentElement,{subtree:true,attributes:true,attributeFilter:['class']});
 // ingat posisi scroll tiap layar, supaya kembali ke posisi semula (bukan ke atas)
 const scrPos = {}; let scrCur = null;
 function scrRestore(name){
@@ -4691,8 +4705,9 @@ function scrRestore(name){
   [0,120,400,900,1600].forEach(t=>setTimeout(()=>{ if(!moved && scrCur===name) window.scrollTo(0,y); },t));
 }
 function show(name) {
-  if (scrCur && scrCur!==name) scrPos[scrCur]=window.scrollY;
+  if (scrCur && scrCur!==name) scrPos[scrCur]=(modalLockY!==null?modalLockY:window.scrollY);
   scrCur = name;
+  if (modalLockY!==null) modalLockY = scrPos[name]||0;
   document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
   document.getElementById('screen-'+name).classList.add('active');
   // sembunyikan sidebar+topbar di layar login/pending
