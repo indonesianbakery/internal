@@ -4551,7 +4551,7 @@ async function fetchPosDay(dateStr){
   const pos={ trx:0, total:0, pcs:0, byPay:{}, top:{} };
   (data||[]).forEach(t=>{
     const g=Number(t.grand_total)||0; pos.trx++; pos.total+=g; const m=t.payment_method||'lain'; pos.byPay[m]=(pos.byPay[m]||0)+g;
-    (t.pos_transaction_items||[]).forEach(i=>{ if(i.is_gift) return; pos.pcs+=i.qty||0; const k=i.product_name||'?'; pos.top[k]=(pos.top[k]||0)+(i.qty||0); });
+    (t.pos_transaction_items||[]).forEach(i=>{ if(i.is_gift) return; const nm=String(i.product_name||''); if(i.product_id==null && /^ongkir/i.test(nm)) return; pos.pcs+=i.qty||0; if(i.product_id==null) return; /* rekap cash register (CR) & item tanpa produk gak masuk Terlaris */ const k=nm||'?'; pos.top[k]=(pos.top[k]||0)+(i.qty||0); });
   });
   return pos;
 }
