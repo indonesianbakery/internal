@@ -6265,9 +6265,9 @@ async function setorLoad(){
   const pill=x=>x.status==='diterima'?'<span style="background:#dcf3e3;border-radius:20px;padding:2px 8px;font-size:11px">✓ diterima'+(x.received_by?' '+finEsc(x.received_by):'')+'</span>':x.status==='batal'?'<span style="background:#eee;border-radius:20px;padding:2px 8px;font-size:11px">batal</span>':'<span style="background:#fff1cc;border-radius:20px;padding:2px 8px;font-size:11px">menunggu Melur</span>';
   let html='';
   if (branch==='delima') {
-    const over = (+un.total)>=1500000;
+    const over = (+un.total)>=1000000;
     html+='<div class="set-card" style="'+(over?'background:#fff8e6;border-color:#f0d27a':'')+'"><div class="set-card-head">Saldo belum disetor</div><div style="font-size:22px;font-weight:800;color:var(--primary,#7B2D3A)">'+setRp(un.total)+'</div>'
-      +'<div style="font-size:12px;color:var(--text2)">Cash '+setDMY(un.from)+' – '+setDMY(un.to)+(over?' · 🔔 sudah ≥ Rp1.500.000, waktunya setor':'')+'</div></div>'
+      +'<div style="font-size:12px;color:var(--text2)">Cash '+setDMY(un.from)+' – '+setDMY(un.to)+(over?' · 🔔 sudah ≥ Rp1.000.000, waktunya setor':'')+'</div></div>'
       +'<div class="set-card"><div class="set-card-head">💸 Catat setor</div>'
       +'<label class="set-lbl">Tanggal</label><input class="set-inp" type="date" id="st-date" value="'+finTodayWIB()+'">'
       +'<label class="set-lbl" style="margin-top:8px">Jumlah disetor</label><input class="set-inp mono" type="number" inputmode="numeric" id="st-amt" value="'+(+un.total>0?Math.round(un.total):'')+'">'
