@@ -432,7 +432,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12o</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12p</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2443,9 +2443,13 @@ async function syncOffline(manual){
   if(!navigator.onLine){ if(manual) toast('Masih offline'); return; }
   _syncing = true; let ok = 0, fail = '';
   try{
+    // pastikan sesi login masih aktif; kalau kedaluwarsa, coba perpanjang dulu
+    let { data:{session} } = await sb.auth.getSession();
+    if(!session || (session.expires_at && session.expires_at*1000 < Date.now()+60000)){ try{ const rr = await sb.auth.refreshSession(); session = rr.data && rr.data.session; }catch(x){} }
+    if(!session){ if(manual) toast('Sesi login habis. Tekan Keluar lalu login lagi, transaksi offline tetap aman & terkirim otomatis.'); return; }
     for(const e of q){
       let r; try{ r = await sb.rpc('create_pos_transaction', e.args); }catch(x){ r = { error:{ message:String(x) } }; }
-      if(r.error){ fail = r.error.message; if(isNetErr(r.error)) break; e.err = fail; continue; }
+      if(r.error){ fail = r.error.message; if(isNetErr(r.error) || /row-level security|JWT|permission/i.test(fail)) break; e.err = fail; continue; }
       const id = r.data;
       if(e.payments) await sb.rpc('set_tx_payments', { p_tx_id: id, p_payments: e.payments, p_cash_received: e.cashReceived });
       if(e.hasCash){
@@ -2461,7 +2465,7 @@ async function syncOffline(manual){
     _syncing = false;
   }
   if(ok){ toast('✅ '+ok+' transaksi offline terkirim'); loadProducts(); }
-  else if(manual && fail) toast('Belum bisa kirim: '+fail);
+  else if(manual && fail) toast(/row-level security|JWT|permission/i.test(fail) ? 'Sesi login habis. Tekan Keluar lalu login lagi, transaksi offline tetap aman.' : 'Belum bisa kirim: '+fail);
 }
 window.addEventListener('online', ()=>syncOffline(false));
 window.addEventListener('offline', ()=>toast('📴 Internet putus — transaksi tetap bisa, jangan refresh/keluar dulu ya'));
