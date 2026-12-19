@@ -432,7 +432,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12r</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12s</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -570,11 +570,14 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
       <div id="qris-mer" style="font-size:11px;color:var(--text3);"></div>
       <button type="button" class="sheet-btn ghost" style="margin:8px 0 0;font-size:13px;padding:8px;" onclick="qrisFull()">⛶ Tampilkan besar ke customer</button>
     </div>
-    <div id="qris-full" class="hidden" onclick="this.classList.add('hidden')" style="position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
-      <div style="font-weight:800;font-size:20px;" id="qris-full-mer"></div>
-      <canvas id="qris-full-cv" width="600" height="600" style="width:min(75vw,60vh);height:min(75vw,60vh);"></canvas>
-      <div class="mono" style="font-weight:800;font-size:34px;" id="qris-full-amt"></div>
-      <div style="font-size:13px;color:#888;">Ketuk layar untuk tutup</div>
+    <div id="qris-full" class="hidden" onclick="this.classList.add('hidden')" style="position:fixed;inset:0;z-index:9999;background:#fff;display:flex;align-items:center;justify-content:center;gap:4vw;padding:4vw;flex-wrap:wrap;">
+      <div style="display:flex;flex-direction:column;align-items:center;gap:8px;">
+        <div style="font-weight:800;font-size:20px;" id="qris-full-mer"></div>
+        <canvas id="qris-full-cv" width="600" height="600" style="width:min(48vw,62vh);height:min(48vw,62vh);"></canvas>
+        <div class="mono" style="font-weight:800;font-size:32px;" id="qris-full-amt"></div>
+        <div style="font-size:13px;color:#888;">Scan pakai aplikasi apa aja · ketuk layar untuk tutup</div>
+      </div>
+      <div id="qris-full-list" style="flex:1;min-width:260px;max-width:420px;max-height:84vh;overflow-y:auto;font-size:16px;"></div>
     </div>
     <div id="cash-block">
       <div class="form-row">
@@ -2122,6 +2125,17 @@ function qrisFull(){
   const blk = document.getElementById('qris-block'), q = QRIS_CACHE[currentBranch]; if(!blk.dataset.txt) return;
   const cv = document.getElementById('qris-full-cv'); drawQrTo(cv.getContext('2d'), blk.dataset.txt, 0, 0, cv.width);
   document.getElementById('qris-full-amt').textContent = rp(qrisAmtNow()); document.getElementById('qris-full-mer').textContent = (q&&q.merchant_name)||'';
+  const esc = t=>String(t||'').replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+  const g = gfCalc(), disc = discountTotal + (typeof mbDiscAmt==='function'?mbDiscAmt():0) + g.promo + g.komisi;
+  const row = (l,r,st)=>`<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;${st||''}"><span>${l}</span><span class="mono" style="white-space:nowrap">${r}</span></div>`;
+  let h = '<div style="font-weight:800;font-size:20px;margin-bottom:6px;">🧾 Belanjaan</div>';
+  h += cart.map(c=> row(`${c.qty}× ${esc(c.name||c.product_name)}`, c.is_gift ? 'Gratis' : rp(c.price*c.qty - (c.item_discount||0)), 'border-bottom:1px dashed #ddd')).join('');
+  h += row('Subtotal', rp(calcSubtotal()), 'margin-top:6px');
+  if(disc>0) h += row('Diskon', '-'+rp(disc));
+  if(shipFee) h += row('Ongkir', rp(shipFee));
+  h += row('<b>Total</b>', '<b>'+rp(calcGrandTotal())+'</b>', 'font-size:20px;border-top:2px solid #333;margin-top:4px;padding-top:10px');
+  if(payMethod==='split') h += row('Dibayar via QRIS', rp(qrisAmtNow()), 'color:#7a2a35;font-weight:700');
+  document.getElementById('qris-full-list').innerHTML = h;
   document.getElementById('qris-full').classList.remove('hidden');
 }
 function selectPayMethod(m){
