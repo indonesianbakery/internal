@@ -379,6 +379,32 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 #rc-screen .rs-tot{display:flex;justify-content:space-between;align-items:center;margin:8px 0;padding:12px 14px;background:var(--g-light,#f6ecee);border-radius:12px;font-weight:900;font-size:20px;}
 #rc-screen .rs-pay{display:inline-block;padding:4px 10px;border-radius:14px;background:#eef3ff;font-weight:800;font-size:13px;margin:2px 4px 2px 0;}
 #rc-screen .rs-toggle{background:none;border:none;color:var(--g);font-weight:800;font-family:inherit;font-size:13px;padding:8px 0;cursor:pointer;}
+
+/* layar bayar compact: 1 layar tanpa scroll (iPad/tablet) */
+#cust-email-row{display:none !important;}
+@media (min-width:640px){
+  #sheet-payment .sheet{max-height:96vh; padding:14px 18px 14px; max-width:min(96vw, 900px);}
+  #sheet-payment .sheet-title{font-size:calc(16px*var(--fs));}
+  #sheet-payment .pay-methods{gap:6px; margin:8px 0 8px;}
+  #sheet-payment .pay-method{padding:7px 4px; font-size:calc(12px*var(--fs));}
+  #sheet-payment .pay-method .ic{font-size:16px; margin-bottom:1px;}
+  #ongkir-row{margin:0 0 8px !important; padding:5px 10px !important;}
+  #ongkir-row .form-inp{padding:5px 8px !important;}
+  #sheet-payment .form-row{margin-bottom:6px;}
+  #sheet-payment .form-lbl{margin-bottom:3px;}
+  #sheet-payment .calc-display{padding:8px 12px; margin-bottom:6px; font-size:calc(22px*var(--fs));}
+  #sheet-payment .calc-quick{margin-bottom:0;}
+  #sheet-payment .calc-quick-btn{padding:7px;}
+  #sheet-payment .change-box{padding:6px 12px; margin-top:6px;}
+  #sheet-payment .change-box .val{font-size:calc(20px*var(--fs));}
+  #sheet-payment .calc-pad{grid-auto-rows:min(60px, 8.5vh) !important; gap:6px; margin-top:44px !important;}
+  #sheet-payment .calc-key{height:auto !important; font-size:calc(20px*var(--fs));}
+  #sheet-payment #mb-row, #sheet-payment #customer-name-row{margin-top:6px !important;}
+  #sheet-payment .form-inp{padding:8px 10px;}
+  #sheet-payment #btn-confirm-pay{margin-top:8px; padding:12px;}
+  #sheet-payment #qris-block{grid-column:2 !important; grid-row:1 / span 12; align-self:start; margin-top:44px;}
+  #sheet-payment #split-block .sheet-btn{padding:8px;}
+}
 </style>
 </head>
 <body>
@@ -432,7 +458,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12s</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12t</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
