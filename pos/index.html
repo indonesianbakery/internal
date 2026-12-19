@@ -397,8 +397,10 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
   #sheet-payment .calc-quick-btn{padding:7px;}
   #sheet-payment .change-box{padding:6px 12px; margin-top:6px;}
   #sheet-payment .change-box .val{font-size:calc(20px*var(--fs));}
-  #sheet-payment .calc-pad{grid-auto-rows:min(60px, 8.5vh) !important; gap:6px; margin-top:44px !important;}
-  #sheet-payment .calc-key{height:auto !important; font-size:calc(20px*var(--fs));}
+  #sheet-payment{align-items:center !important;}
+  #sheet-payment .sheet{border-radius:20px;}
+  #sheet-payment .calc-pad{grid-auto-rows:1fr !important; gap:8px; margin-top:44px !important; align-self:stretch !important; position:static !important;}
+  #sheet-payment .calc-key{height:auto !important; min-height:52px !important; font-size:calc(24px*var(--fs));}
   #sheet-payment #mb-row, #sheet-payment #customer-name-row{margin-top:6px !important;}
   #sheet-payment .form-inp{padding:8px 10px;}
   #sheet-payment #btn-confirm-pay{margin-top:8px; padding:12px;}
@@ -458,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12u</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12v</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
