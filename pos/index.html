@@ -151,9 +151,9 @@ input,button{font-family:inherit;}
   #sheet-payment .sheet{max-width:820px; position:relative; display:grid; grid-template-columns:1fr 1fr; column-gap:18px; align-items:start;}
   #sheet-payment #cash-block, #sheet-payment #cash-block > .form-row{display:contents;}
   #sheet-payment .sheet > *, #sheet-payment #cash-block > *, #sheet-payment #cash-block > .form-row > *{grid-column:1;}
-  #sheet-payment .calc-pad{grid-column:2 !important; grid-row:1 / span 12; align-self:stretch; margin-top:4px;}
+  #sheet-payment .calc-pad{grid-column:2 !important; grid-row:1 / span 12; align-self:start; position:sticky; top:0; margin-top:44px; grid-auto-rows:72px;}
   #sheet-payment .sheet-close{position:absolute; top:10px; right:10px; float:none; z-index:2;}
-  #sheet-payment .calc-key{padding:0; min-height:52px;}
+  #sheet-payment .calc-key{padding:0; min-height:0; height:72px; font-size:24px;}
   #sheet-payment .change-box{margin-top:8px;}
   #sheet-payment .form-row{margin-bottom:8px;}
 }
@@ -432,7 +432,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12p</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12q</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
