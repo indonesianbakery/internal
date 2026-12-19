@@ -432,7 +432,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12q</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12r</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -562,6 +562,19 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
     <div id="tiktok-block" class="hidden" style="margin-bottom:10px;">
       <div class="form-row"><label class="form-lbl">Kode voucher TikTok (opsional)</label><input class="form-inp mono" id="tt-code" autocomplete="off" placeholder="mis. 1234 5678 9012"></div>
       <div class="change-box"><div class="lbl" id="tt-lbl">Potongan TikTok</div><div class="val" id="tt-net">Rp0</div></div>
+    </div>
+    <div id="qris-block" class="hidden" style="margin-bottom:10px;text-align:center;border:1.5px dashed var(--border);border-radius:12px;padding:10px;">
+      <div style="font-size:12px;color:var(--text2);margin-bottom:6px;">📱 Scan pakai aplikasi apa aja, nominal langsung terisi</div>
+      <canvas id="qris-cv" width="220" height="220" style="width:180px;height:180px;cursor:pointer;" onclick="qrisFull()"></canvas>
+      <div class="mono" id="qris-amt" style="font-weight:800;font-size:18px;margin-top:4px;"></div>
+      <div id="qris-mer" style="font-size:11px;color:var(--text3);"></div>
+      <button type="button" class="sheet-btn ghost" style="margin:8px 0 0;font-size:13px;padding:8px;" onclick="qrisFull()">⛶ Tampilkan besar ke customer</button>
+    </div>
+    <div id="qris-full" class="hidden" onclick="this.classList.add('hidden')" style="position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
+      <div style="font-weight:800;font-size:20px;" id="qris-full-mer"></div>
+      <canvas id="qris-full-cv" width="600" height="600" style="width:min(75vw,60vh);height:min(75vw,60vh);"></canvas>
+      <div class="mono" style="font-weight:800;font-size:34px;" id="qris-full-amt"></div>
+      <div style="font-size:13px;color:#888;">Ketuk layar untuk tutup</div>
     </div>
     <div id="cash-block">
       <div class="form-row">
@@ -2049,6 +2062,7 @@ function saveDiscountTotal(){
 // ===== PAYMENT =====
 let cashInputStr = '';
 function openPayment(){
+  loadQris();
   { const oi = document.getElementById('ongkir-inp'); if(oi) oi.value = shipFee ? Number(shipFee).toLocaleString('id-ID') : '';
     const orow = document.getElementById('ongkir-row'); if(orow) orow.style.display = (channel==='gofood'||channel==='tiktok'||(txMode&&txMode.cr)) ? 'none' : 'flex';
     if(channel==='gofood'||channel==='tiktok'||(txMode&&txMode.cr)) shipFee = 0; }
@@ -2082,6 +2096,34 @@ function openPayment(){
   if(isGF){ payMethod='gofood'; document.getElementById('cash-block').classList.add('hidden'); document.getElementById('pay-total-sub').textContent = 'Total: ' + rp(calcGrandTotal()) + ' · 🟢 GoFood'; calcChange(); }
   openSheet('sheet-payment');
 }
+// ===== QRIS DINAMIS (nominal otomatis) =====
+let QRIS_CACHE = {};
+async function loadQris(){ if(!currentBranch || QRIS_CACHE[currentBranch]!==undefined) return; try{ const { data } = await sb.from('branch_qris').select('payload,merchant_name').eq('branch_id',currentBranch).maybeSingle(); QRIS_CACHE[currentBranch] = data||null; }catch(e){} }
+function crc16(str){ let c=0xFFFF; for(let i=0;i<str.length;i++){ c^=str.charCodeAt(i)<<8; for(let j=0;j<8;j++) c = (c&0x8000) ? ((c<<1)^0x1021)&0xFFFF : (c<<1)&0xFFFF; } return c.toString(16).toUpperCase().padStart(4,'0'); }
+function qrisAmount(payload, amt){
+  const tags=[]; let i=0; while(i<payload.length){ const id=payload.substr(i,2), len=parseInt(payload.substr(i+2,2),10); tags.push([id,payload.substr(i+4,len)]); i+=4+len; }
+  const out = tags.filter(t=>t[0]!=='54'&&t[0]!=='63').map(t=> t[0]==='01' ? ['01','12'] : t);
+  const v = String(Math.round(amt)); out.push(['54',v]); out.sort((x,y)=>x[0].localeCompare(y[0]));
+  const body = out.map(t=>t[0]+String(t[1].length).padStart(2,'0')+t[1]).join('')+'6304';
+  return body+crc16(body);
+}
+function qrisAmtNow(){ if(payMethod==='split') return splitLines.filter(l=>l.method==='qris').reduce((t,l)=>t+(Number(l.amount)||0),0); return payTarget(); }
+function renderQrisPay(){
+  const blk = document.getElementById('qris-block'); if(!blk) return;
+  const q = QRIS_CACHE[currentBranch], amt = qrisAmtNow();
+  const show = q && q.payload && !(typeof isCrPay==='function' && isCrPay()) && (payMethod==='qris' || (payMethod==='split' && amt>0)) && amt>0 && typeof qrcode!=='undefined';
+  blk.classList.toggle('hidden', !show); if(!show) return;
+  const txt = qrisAmount(q.payload, amt), cv = document.getElementById('qris-cv');
+  drawQrTo(cv.getContext('2d'), txt, 0, 0, cv.width);
+  document.getElementById('qris-amt').textContent = rp(amt); document.getElementById('qris-mer').textContent = q.merchant_name||'';
+  blk.dataset.txt = txt;
+}
+function qrisFull(){
+  const blk = document.getElementById('qris-block'), q = QRIS_CACHE[currentBranch]; if(!blk.dataset.txt) return;
+  const cv = document.getElementById('qris-full-cv'); drawQrTo(cv.getContext('2d'), blk.dataset.txt, 0, 0, cv.width);
+  document.getElementById('qris-full-amt').textContent = rp(qrisAmtNow()); document.getElementById('qris-full-mer').textContent = (q&&q.merchant_name)||'';
+  document.getElementById('qris-full').classList.remove('hidden');
+}
 function selectPayMethod(m){
   payMethod = m;
   document.querySelectorAll('.pay-method').forEach(el=>el.classList.toggle('active', el.dataset.m===m));
@@ -2091,6 +2133,7 @@ function selectPayMethod(m){
   if(m==='split' && !splitLines.length) splitEven(2);
   syncSplitCash();
   calcChange();
+  loadQris().then(renderQrisPay);
 }
 // ===== SPLIT BAYAR (per orang / per cara bayar) =====
 let splitLines = [];
@@ -2208,6 +2251,7 @@ function renderChangeNotes(change){
   el.innerHTML = changeNotes(change).map(v=>`<span style="background:#fff;border:1.5px solid var(--g3);color:var(--g);border-radius:8px;padding:3px 9px;font-size:13px;font-weight:800;font-family:'DM Mono',monospace;">${v>=1000?(v/1000)+'rb':v}</span>`).join('');
 }
 function calcChange(){
+  try{ renderQrisPay(); }catch(e){}
   const received = parseInt(cashInputStr)||0;
   const total = payTarget();
   const change = received - total;
