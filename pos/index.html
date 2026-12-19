@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12v</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12w</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -1357,6 +1357,15 @@ function showShiftReceipt(d){
 
 async function refreshPos(){
   await syncOffline(false);
+  // cek versi terbaru di server, kalau beda: muat ulang halaman (lewati cache)
+  try{
+    const html = await (await fetch(location.pathname+'?cb='+Date.now(), {cache:'no-store'})).text();
+    const m = html.match(/>(v\d+\.\d+[a-z]*)</), cur = (document.body.innerHTML.match(/>(v\d+\.\d+[a-z]*)</)||[])[1];
+    if(m && cur && m[1] !== cur){
+      if(cart.length){ toast('Versi baru '+m[1]+' tersedia. Selesaikan / kosongkan keranjang dulu, lalu tekan ↻ lagi.'); }
+      else { toast('Memuat versi baru '+m[1]+'…'); const u = new URL(location.href); u.searchParams.set('v', Date.now()); location.replace(u.toString()); return; }
+    }
+  }catch(e){}
   await loadProducts();
   toast('Stok diperbarui');
 }
