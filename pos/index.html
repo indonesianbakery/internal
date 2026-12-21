@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12z</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -1012,6 +1012,19 @@ function gfCsvDownload(){
   a.href = URL.createObjectURL(blob); a.download = 'stok_gofood_'+currentBranch+'_'+new Date(Date.now()+7*3600000).toISOString().slice(0,16).replace(/[-:T]/g,'')+'.csv';
   document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
+// kirim perubahan habis/ada-lagi ke Discord (lewat server, anti dobel antar iPad)
+let _ojT=null, _ojSig='', _ojIds=null, _ojBr=null;
+function ojolPush(){
+  clearTimeout(_ojT);
+  _ojT = setTimeout(async()=>{
+    if(!currentBranch || !(products||[]).length || !navigator.onLine) return;
+    if(_ojBr!==currentBranch){ _ojBr=currentBranch; _ojIds=null; _ojSig=''; }
+    if(!_ojIds){ try{ const { data } = await sb.from('gofood_menu_map').select('product_id').eq('branch_id', currentBranch).not('product_id','is',null); _ojIds = new Set((data||[]).map(r=>r.product_id)); }catch(e){ _ojIds = new Set(); } }
+    const items = products.filter(p=>!p.inactive && (p.gofood_price!=null || _ojIds.has(p.id))).map(p=>({ product_id:p.id, name:p.name, stok:Math.max(0,p.stok||0) }));
+    const sig = JSON.stringify(items.map(i=>[i.product_id, i.stok>0])); if(!items.length || sig===_ojSig) return;
+    try{ const { error } = await sb.rpc('ojol_stock_report', { p_branch: currentBranch, p_items: items, p_by: (currentUser&&currentUser.nama)||null }); if(!error) _ojSig = sig; }catch(e){}
+  }, 4000);
+}
 async function openOjol(){ try{ await loadProducts(); }catch(e){} renderOjol(); ojolBadge(); await gfMapLoad(); renderGfMap(); openSheet('sheet-ojol'); }
 function openSheet(id){ document.getElementById(id).classList.add('open'); }
 function applySideCart(){
@@ -1557,7 +1570,7 @@ function resetSearchAfterAdd(){
 }
 function clearSearch(){ const i=document.getElementById('prod-search'); i.value=''; renderProducts(); i.focus(); }
 function renderProducts(){
-  try{ ojolBadge(); }catch(e){}
+  try{ ojolBadge(); ojolPush(); }catch(e){}
   const q = (document.getElementById('prod-search').value||'').toLowerCase().trim();
   document.getElementById('search-clear').classList.toggle('hidden', !q);
   let list = products.filter(visibleNow);
