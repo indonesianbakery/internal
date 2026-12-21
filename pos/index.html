@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12y</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12z</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -855,6 +855,16 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
     <button class="sheet-close" onclick="closeSheet('sheet-ojol')">✕</button>
     <div class="sheet-title">🛵 Stok GoFood / Grab</div>
     <div class="sheet-sub">Produk yang punya harga GoFood. Matikan / nyalakan manual di GoBiz & GrabMerchant, lalu centang di sini biar gak lupa.</div>
+    <div style="margin-top:10px;padding:10px;border:1.5px dashed var(--border);border-radius:12px;">
+      <div style="font-weight:800;margin-bottom:4px;">🟢 Update stok GoFood pakai CSV</div>
+      <div style="font-size:12px;color:var(--text3);margin-bottom:8px;">GoBiz → Menu → Upload file CSV. Download stok menu dari GoFood sekali, import di sini. Setelah itu tiap mau update: Download CSV dari POS → upload ke GoFood.</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="sheet-btn" style="margin:0;flex:1;min-width:160px;padding:10px;background:#7a2a35;color:#fff;" onclick="gfCsvDownload()" id="gfcsv-dl">⬇️ Download CSV untuk GoFood</button>
+        <label class="sheet-btn ghost" style="margin:0;flex:1;min-width:160px;padding:10px;text-align:center;cursor:pointer;">📥 Import file dari GoFood<input type="file" accept=".csv,text/csv" style="display:none" onchange="gfCsvImport(this)"></label>
+      </div>
+      <div id="gfcsv-info" style="font-size:12px;margin-top:6px;color:var(--text2);"></div>
+      <div id="gfcsv-map" style="margin-top:6px;"></div>
+    </div>
     <div id="ojol-body" style="margin-top:10px;"></div>
   </div>
 </div>
@@ -963,7 +973,46 @@ function renderOjol(){
         + sec('⏸ Lagi dimatikan','#888',L.mati,'Batal',false);
   document.getElementById('ojol-body').innerHTML = h || '<div style="padding:20px;text-align:center;color:var(--text3)">Semua aman 👍 gak ada yang perlu diubah.</div>';
 }
-async function openOjol(){ try{ await loadProducts(); }catch(e){} renderOjol(); ojolBadge(); openSheet('sheet-ojol'); }
+// ===== GoFood CSV (menu_item_stocks) =====
+let gfMap = [];
+async function gfMapLoad(){ try{ const { data } = await sb.from('gofood_menu_map').select('*').eq('branch_id', currentBranch).order('sort'); gfMap = data||[]; }catch(e){ gfMap = []; } }
+function gfParseCsv(t){ const rows=[]; let row=[], cur='', q=false; for(let i=0;i<t.length;i++){ const c=t[i]; if(q){ if(c=='"'){ if(t[i+1]=='"'){ cur+='"'; i++; } else q=false; } else cur+=c; } else if(c=='"') q=true; else if(c==','){ row.push(cur); cur=''; } else if(c=='\n'||c=='\r'){ if(c=='\r'&&t[i+1]=='\n') i++; row.push(cur); cur=''; if(row.some(x=>x.trim())) rows.push(row); row=[]; } else cur+=c; } row.push(cur); if(row.some(x=>x.trim())) rows.push(row); return rows; }
+function gfNorm(x){ return String(x||'').toLowerCase().replace(/\|/g,' ').replace(/\b(roti|isi|the)\b/g,' ').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean); }
+function gfGuess(name){ const a = gfNorm(name); let best=null, bs=0; (products||[]).forEach(p=>{ const b = gfNorm(p.name); const hit = a.filter(w=>b.includes(w)).length; const sc = hit / Math.max(a.length, b.length); if(sc>bs){ bs=sc; best=p; } }); return bs>=0.75 ? best.id : null; }
+async function gfCsvImport(inp){
+  const f = inp.files && inp.files[0]; inp.value=''; if(!f) return;
+  const rows = gfParseCsv(await f.text()); if(rows.length<2 || !/id menu/i.test(rows[0].join(','))){ toast('Format file bukan dari GoFood (Download stok menu)'); return; }
+  const { data: learned } = await sb.from('gofood_menu_map').select('gofood_id,product_id').in('branch_id',['_',currentBranch]);
+  const L = {}; (learned||[]).forEach(r=>{ if(r.product_id!=null) L[r.gofood_id]=r.product_id; });
+  const recs = rows.slice(1).filter(r=>r[1]).map((r,i)=>({ branch_id: currentBranch, category: r[0], gofood_id: r[1].trim(), gofood_name: r[2], last_status: (r[3]||'').trim().toUpperCase()||'YES', sort: i, product_id: (L[r[1].trim()]!==undefined ? L[r[1].trim()] : gfGuess(r[2])), updated_at: new Date().toISOString() }));
+  const ids = recs.map(r=>r.gofood_id);
+  await sb.from('gofood_menu_map').delete().eq('branch_id', currentBranch).not('gofood_id','in','('+ids.map(x=>'"'+x+'"').join(',')+')');
+  const { error } = await sb.from('gofood_menu_map').upsert(recs);
+  if(error){ toast('Gagal import: '+error.message); return; }
+  toast('✅ '+recs.length+' menu GoFood tersimpan'); await gfMapLoad(); renderGfMap();
+}
+async function gfSetProd(gid, v){ const pid = v ? Number(v) : null; await sb.from('gofood_menu_map').update({ product_id: pid }).eq('branch_id', currentBranch).eq('gofood_id', gid); const m = gfMap.find(x=>x.gofood_id===gid); if(m) m.product_id = pid; if(pid!=null) await sb.from('gofood_menu_map').upsert({ branch_id:'_', gofood_id: gid, gofood_name: m&&m.gofood_name, product_id: pid }); renderGfMap(); }
+let gfShowAll = false;
+function gfStatus(m){ const p = m.product_id!=null ? (products||[]).find(x=>x.id===m.product_id) : null; if(!p) return { st: m.last_status||'YES', p:null }; return { st: (p.stok||0)>0 && !p.inactive ? 'YES' : 'NO', p }; }
+function renderGfMap(){
+  const info = document.getElementById('gfcsv-info'), box = document.getElementById('gfcsv-map'); if(!info) return;
+  document.getElementById('gfcsv-dl').disabled = !gfMap.length;
+  if(!gfMap.length){ info.textContent = 'Belum ada daftar menu GoFood untuk cabang ini. Import file dari GoFood dulu.'; box.innerHTML=''; return; }
+  const S = gfMap.map(m=>({ m, ...gfStatus(m) })), no = S.filter(x=>x.st==='NO').length, un = S.filter(x=>!x.p).length;
+  info.innerHTML = `${gfMap.length} menu · <b style="color:#c0392b">${no} habis (NO)</b> · ${gfMap.length-no} ada (YES)${un?` · <span style="color:#b9770e">${un} belum disambung ke produk POS (ikut status terakhir GoFood)</span>`:''} · <a href="#" onclick="gfShowAll=!gfShowAll;renderGfMap();return false;">${gfShowAll?'sembunyikan':'lihat / ubah sambungan'}</a>`;
+  if(!gfShowAll){ box.innerHTML=''; return; }
+  const opts = (products||[]).slice().sort((a,b)=>a.name.localeCompare(b.name)).map(p=>`<option value="${p.id}">${String(p.name).replace(/</g,'&lt;')}</option>`).join('');
+  box.innerHTML = S.map(x=>`<div style="display:grid;grid-template-columns:1fr 1fr 44px;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--border);font-size:13px"><span>${String(x.m.gofood_name).replace(/</g,'&lt;')}</span><select class="form-inp" style="padding:5px;font-size:12px" onchange="gfSetProd('${x.m.gofood_id}',this.value)"><option value="">— belum disambung —</option>${opts.replace('value="'+x.m.product_id+'"','value="'+x.m.product_id+'" selected')}</select><b style="color:${x.st==='NO'?'#c0392b':'#1e8449'};text-align:center">${x.st}</b></div>`).join('');
+}
+function gfCsvDownload(){
+  if(!gfMap.length){ toast('Import file dari GoFood dulu'); return; }
+  const q = v => /[",\n]/.test(v) ? '"'+String(v).replace(/"/g,'""')+'"' : v;
+  const lines = ['Kategori menu,ID menu,Nama menu,Stok tersedia? (YES/NO)'].concat(gfMap.map(m=>[m.category||'', m.gofood_id, m.gofood_name||'', gfStatus(m).st].map(q).join(',')));
+  const blob = new Blob([lines.join('\n')+'\n'], { type:'text/csv' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'stok_gofood_'+currentBranch+'_'+new Date(Date.now()+7*3600000).toISOString().slice(0,16).replace(/[-:T]/g,'')+'.csv';
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+async function openOjol(){ try{ await loadProducts(); }catch(e){} renderOjol(); ojolBadge(); await gfMapLoad(); renderGfMap(); openSheet('sheet-ojol'); }
 function openSheet(id){ document.getElementById(id).classList.add('open'); }
 function applySideCart(){
   const ps = document.getElementById('screen-pos');
