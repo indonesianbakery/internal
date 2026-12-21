@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12x</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12y</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -468,6 +468,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
     <button class="out-btn" id="off-btn" onclick="syncOffline(true)" style="display:none;background:#FDECEA;color:#C62828;border-color:#F5C2C0;">📴 0</button>
     <button class="out-btn" id="held-btn" onclick="openHeld()" style="display:none;background:#FEF3C7;color:#B45309;border-color:#F5D68A;">⏸️ 0</button>
     <button class="out-btn" id="po-btn" onclick="openPreorders()">📝</button>
+    <button class="out-btn" onclick="openOjol()" id="ojol-btn" title="Stok GoFood/Grab">🛵<span id="ojol-badge" style="display:none;background:#c0392b;color:#fff;border-radius:9px;font-size:11px;padding:1px 6px;margin-left:3px;"></span></button>
     <button class="out-btn" onclick="openRiwayat()">📜</button>
     <button class="out-btn" onclick="refreshPos()">↻</button>
     <button class="out-btn" onclick="logoutPos()">Keluar</button>
@@ -849,6 +850,14 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
   </div>
 </div>
 
+<div class="sheet-overlay" id="sheet-ojol">
+  <div class="sheet">
+    <button class="sheet-close" onclick="closeSheet('sheet-ojol')">✕</button>
+    <div class="sheet-title">🛵 Stok GoFood / Grab</div>
+    <div class="sheet-sub">Produk yang punya harga GoFood. Matikan / nyalakan manual di GoBiz & GrabMerchant, lalu centang di sini biar gak lupa.</div>
+    <div id="ojol-body" style="margin-top:10px;"></div>
+  </div>
+</div>
 <div class="sheet-overlay" id="sheet-cr">
   <div class="sheet">
     <button class="sheet-close" onclick="closeSheet('sheet-cr')">✕</button>
@@ -931,6 +940,30 @@ const CAT_PALETTE = ['#7B2D3A','#B5562A','#C77D0A','#1B7A43','#2F6F8F','#6B4FA0'
 function catColor(id){ const ids=Object.keys(catNames); const i=Math.max(0,ids.indexOf(String(id))); return CAT_PALETTE[i%CAT_PALETTE.length]; }
 applyFs();
 function show(id){ document.querySelectorAll('#screen-login,#screen-branch,#screen-pos,#screen-pending').forEach(s=>s.classList.add('hidden')); document.getElementById(id).classList.remove('hidden'); setTimeout(applySideCart,0); }
+// ===== STOK OJOL (GoFood/Grab) — pengingat manual =====
+const OJOL_LOW = 2;
+function ojolOff(){ try{ return JSON.parse(localStorage.getItem('ojol_off_'+currentBranch)||'{}'); }catch(e){ return {}; } }
+function ojolSave(o){ try{ localStorage.setItem('ojol_off_'+currentBranch, JSON.stringify(o)); }catch(e){} }
+function ojolLists(){
+  const off = ojolOff(), on = (products||[]).filter(p=>p.gofood_price!=null && !p.inactive);
+  const habis = on.filter(p=>(p.stok||0)<=0 && !off[p.id]);
+  const sedikit = on.filter(p=>(p.stok||0)>0 && (p.stok||0)<=OJOL_LOW && !off[p.id]);
+  const nyala = on.filter(p=>(p.stok||0)>0 && off[p.id]);
+  const mati = on.filter(p=>(p.stok||0)<=0 && off[p.id]);
+  return { habis, sedikit, nyala, mati };
+}
+function ojolBadge(){ const b = document.getElementById('ojol-badge'); if(!b) return; const L = ojolLists(), n = L.habis.length + L.nyala.length; b.textContent = n; b.style.display = n ? '' : 'none'; }
+function ojolToggle(id, v){ const o = ojolOff(); if(v) o[id] = Date.now(); else delete o[id]; ojolSave(o); renderOjol(); ojolBadge(); }
+function renderOjol(){
+  const L = ojolLists(), nm = p => String(p.name||'').replace(/[&<>]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[m]));
+  const sec = (title, col, arr, btn, val) => arr.length ? `<div style="font-weight:800;margin:12px 0 6px;color:${col}">${title} (${arr.length})</div>` + arr.map(p=>`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)"><span>${nm(p)} <small style="color:var(--text3)">· di rak ${Math.max(0,p.stok||0)}</small></span><button type="button" class="sheet-btn ghost" style="margin:0;padding:6px 10px;font-size:13px;width:auto" onclick="ojolToggle(${JSON.stringify(p.id)},${val})">${btn}</button></div>`).join('') : '';
+  let h = sec('❌ Habis — matikan di GoFood/Grab','#c0392b',L.habis,'✓ Sudah dimatikan',true)
+        + sec('✅ Ada lagi — nyalakan lagi','#1e8449',L.nyala,'✓ Sudah dinyalakan',false)
+        + sec('⚠️ Tinggal sedikit (≤'+OJOL_LOW+')','#b9770e',L.sedikit,'Matikan juga',true)
+        + sec('⏸ Lagi dimatikan','#888',L.mati,'Batal',false);
+  document.getElementById('ojol-body').innerHTML = h || '<div style="padding:20px;text-align:center;color:var(--text3)">Semua aman 👍 gak ada yang perlu diubah.</div>';
+}
+async function openOjol(){ try{ await loadProducts(); }catch(e){} renderOjol(); ojolBadge(); openSheet('sheet-ojol'); }
 function openSheet(id){ document.getElementById(id).classList.add('open'); }
 function applySideCart(){
   const ps = document.getElementById('screen-pos');
@@ -1475,6 +1508,7 @@ function resetSearchAfterAdd(){
 }
 function clearSearch(){ const i=document.getElementById('prod-search'); i.value=''; renderProducts(); i.focus(); }
 function renderProducts(){
+  try{ ojolBadge(); }catch(e){}
   const q = (document.getElementById('prod-search').value||'').toLowerCase().trim();
   document.getElementById('search-clear').classList.toggle('hidden', !q);
   let list = products.filter(visibleNow);
