@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12w</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.12x</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -592,6 +592,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
       <div class="change-box"><div class="lbl" id="tt-lbl">Potongan TikTok</div><div class="val" id="tt-net">Rp0</div></div>
     </div>
     <div id="qris-block" class="hidden" style="margin-bottom:10px;text-align:center;border:1.5px dashed var(--border);border-radius:12px;padding:10px;">
+      <div id="qris-acc" style="display:none;gap:6px;margin-bottom:8px;"></div>
       <div style="font-size:12px;color:var(--text2);margin-bottom:6px;">📱 Scan pakai aplikasi apa aja, nominal langsung terisi</div>
       <canvas id="qris-cv" width="220" height="220" style="width:170px;height:170px;cursor:pointer;" onclick="qrisFull()"></canvas>
       <div class="mono" id="qris-amt" style="font-weight:800;font-size:18px;margin-top:4px;"></div>
@@ -1263,7 +1264,7 @@ async function openCloseShift(){
   document.getElementById('shift-close-sub').textContent = BRANCHES[currentBranch]+' · dibuka '+jamWIB(sh.opened_at)+' oleh '+sh.opened_by;
   let html = `<div class="shift-row"><span>Kas awal</span><b>${rp(sh.opening_cash)}</b></div>
     <div class="shift-row"><span>💵 Cash masuk</span><b>${rp(data.cash)}</b></div>${Number(data.dp_in)>0?`<div class="shift-row" style="font-size:12px;color:var(--text2);"><span>&nbsp;&nbsp;termasuk DP pesanan (semua metode)</span><span>${rp(data.dp_in)}</span></div>`:''}
-    <div class="shift-row"><span>📱 QRIS</span><b>${rp(data.qris)}</b></div>
+    <div class="shift-row"><span>📱 QRIS</span><b>${rp(data.qris)}</b></div>${(data.qris_by_acc||[]).length>1 || ((data.qris_by_acc||[])[0]||{}).acc && (data.qris_by_acc[0].acc!=='(belum dipilih)') ? (data.qris_by_acc||[]).map(a=>`<div class="shift-row" style="font-size:.9em;opacity:.8;padding-left:18px"><span>↳ ${a.acc} (${a.n})</span><b>${rp(a.total)}</b></div>`).join('') : ''}
     <div class="shift-row"><span>🏦 Transfer</span><b>${rp(data.transfer)}</b></div>
     <div class="shift-row"><span>💳 Debit</span><b>${rp(data.debit||0)}</b></div>
     <div class="shift-row"><span>🟢 GoFood</span><b>${rp(data.gofood||0)}</b></div>
@@ -2139,7 +2140,12 @@ function openPayment(){
 }
 // ===== QRIS DINAMIS (nominal otomatis) =====
 let QRIS_CACHE = {};
-async function loadQris(){ if(!currentBranch || QRIS_CACHE[currentBranch]!==undefined) return; try{ const { data } = await sb.from('branch_qris').select('payload,merchant_name').eq('branch_id',currentBranch).maybeSingle(); QRIS_CACHE[currentBranch] = data||null; }catch(e){} }
+async function loadQris(){ if(!currentBranch || QRIS_CACHE[currentBranch]!==undefined) return; try{ const { data } = await sb.from('branch_qris').select('label,sort,payload,merchant_name').eq('branch_id',currentBranch).order('sort'); QRIS_CACHE[currentBranch] = (data&&data.length) ? data : null; }catch(e){} }
+let qrisSel = null;
+function qrisList(){ const l = QRIS_CACHE[currentBranch]; return Array.isArray(l) ? l : []; }
+function qrisCur(){ const l = qrisList(); if(!l.length) return null; let k = qrisSel; if(!k){ try{ k = localStorage.getItem('qris_sel_'+currentBranch); }catch(e){} } return l.find(x=>x.label===k) || l[0]; }
+function pickQris(lbl){ qrisSel = lbl; try{ localStorage.setItem('qris_sel_'+currentBranch, lbl); }catch(e){} renderQrisPay(); }
+function qrisAccNow(){ const isQ = payMethod==='qris' || (payMethod==='split' && qrisAmtNow()>0); const c = qrisCur(); return (isQ && c) ? c.label : null; }
 function crc16(str){ let c=0xFFFF; for(let i=0;i<str.length;i++){ c^=str.charCodeAt(i)<<8; for(let j=0;j<8;j++) c = (c&0x8000) ? ((c<<1)^0x1021)&0xFFFF : (c<<1)&0xFFFF; } return c.toString(16).toUpperCase().padStart(4,'0'); }
 function qrisAmount(payload, amt){
   const tags=[]; let i=0; while(i<payload.length){ const id=payload.substr(i,2), len=parseInt(payload.substr(i+2,2),10); tags.push([id,payload.substr(i+4,len)]); i+=4+len; }
@@ -2151,13 +2157,15 @@ function qrisAmount(payload, amt){
 function qrisAmtNow(){ if(payMethod==='split') return splitLines.filter(l=>l.method==='qris').reduce((t,l)=>t+(Number(l.amount)||0),0); return payTarget(); }
 function renderQrisPay(){
   const blk = document.getElementById('qris-block'); if(!blk) return;
-  const q = QRIS_CACHE[currentBranch], amt = qrisAmtNow();
+  const q = qrisCur(), amt = qrisAmtNow();
   const show = q && q.payload && !(typeof isCrPay==='function' && isCrPay()) && (payMethod==='qris' || (payMethod==='split' && amt>0)) && amt>0 && typeof qrcode!=='undefined';
   blk.classList.toggle('hidden', !show); if(!show) return;
   const txt = qrisAmount(q.payload, amt), cv = document.getElementById('qris-cv');
   drawQrTo(cv.getContext('2d'), txt, 0, 0, cv.width);
   document.getElementById('qris-amt').textContent = rp(amt); document.getElementById('qris-mer').textContent = q.merchant_name||'';
   blk.dataset.txt = txt;
+  const ch = document.getElementById('qris-acc'), L = qrisList();
+  if(ch){ ch.innerHTML = L.length>1 ? L.map(x=>`<button type="button" onclick="pickQris('${x.label}')" style="flex:1;padding:7px 4px;border-radius:9px;font-weight:700;font-size:13px;border:1.5px solid ${x.label===q.label?'#7a2a35':'#e5d6d9'};background:${x.label===q.label?'#7a2a35':'#fff'};color:${x.label===q.label?'#fff':'#3a2a2d'}">${x.label}</button>`).join('') : ''; ch.style.display = L.length>1 ? 'flex' : 'none'; }
   const ql = document.getElementById('qris-list'); if(ql) ql.innerHTML = qrisListHtml(13).replace(/padding:6px 0/g,'padding:3px 0');
 }
 function qrisListHtml(fz){
@@ -2174,9 +2182,9 @@ function qrisListHtml(fz){
   return '<div style="font-size:'+fz+'px">'+h+'</div>';
 }
 function qrisFull(){
-  const blk = document.getElementById('qris-block'), q = QRIS_CACHE[currentBranch]; if(!blk.dataset.txt) return;
+  const blk = document.getElementById('qris-block'), q = qrisCur(); if(!blk.dataset.txt) return;
   const cv = document.getElementById('qris-full-cv'); drawQrTo(cv.getContext('2d'), blk.dataset.txt, 0, 0, cv.width);
-  document.getElementById('qris-full-amt').textContent = rp(qrisAmtNow()); document.getElementById('qris-full-mer').textContent = (q&&q.merchant_name)||'';
+  document.getElementById('qris-full-amt').textContent = rp(qrisAmtNow()); document.getElementById('qris-full-mer').textContent = q ? (q.merchant_name||'')+(qrisList().length>1?' · '+q.label:'') : '';
   document.getElementById('qris-full-list').innerHTML = qrisListHtml(16);
   document.getElementById('qris-full').classList.remove('hidden');
 }
@@ -2551,6 +2559,7 @@ async function syncOffline(manual){
       let r; try{ r = await sb.rpc('create_pos_transaction', e.args); }catch(x){ r = { error:{ message:String(x) } }; }
       if(r.error){ fail = r.error.message; if(isNetErr(r.error) || /row-level security|JWT|permission/i.test(fail)) break; e.err = fail; continue; }
       const id = r.data;
+      if(e.qrisAcc) await sb.from('pos_transactions').update({ qris_acc: e.qrisAcc }).eq('id', id);
       if(e.payments) await sb.rpc('set_tx_payments', { p_tx_id: id, p_payments: e.payments, p_cash_received: e.cashReceived });
       if(e.hasCash){
         const chg = e.cashReceived - e.cashBase;
@@ -2633,7 +2642,7 @@ async function _confirmPayment(){
     if(error && canQueue && (error._net || isNetErr(error))){
       if(!args.p_created_at) args.p_created_at = new Date().toISOString();
       const cashBase0 = isSplit ? splitCash() : total;
-      queueOffline({ gf: isPlat() ? Object.assign({ plat: channel, code: ttCode||null }, gfNow) : null, preorderId: poPickup ? poPickup.id : null, args, payments: payLines, cashReceived, cashBase: cashBase0, hasCash: (payMethod==='cash' || (isSplit && cashBase0>0)) && cashReceived!=null });
+      queueOffline({ qrisAcc: qrisAccNow(), gf: isPlat() ? Object.assign({ plat: channel, code: ttCode||null }, gfNow) : null, preorderId: poPickup ? poPickup.id : null, args, payments: payLines, cashReceived, cashBase: cashBase0, hasCash: (payMethod==='cash' || (isSplit && cashBase0>0)) && cashReceived!=null });
       lastReceiptData = { offline:true, token:null, payments: payLines, plat: isPlat()?pc().name:null, gfPromo: isPlat()?gfNow.promo:0, gfKomisi: isPlat()?gfNow.komisi:0, ongkir: shipFee||0, items:[...cart], subtotal:calcSubtotal(), discountTotal: discountTotal + mbD, grand:total, payMethod, cashReceived, change: cashReceived!=null?cashReceived-cashBase0:null, txId:'OFFLINE', ts:new Date(), customer: custName||null };
       payRef = null; poPickup = null;
       closeSheet('sheet-payment'); showReceipt();
@@ -2644,6 +2653,8 @@ async function _confirmPayment(){
     }
     if(error){ toast('Gagal simpan transaksi: '+error.message); btn.disabled=false; btn.textContent='Konfirmasi Bayar'; return; }
     const wasMode = txMode;
+    { const qAcc = qrisAccNow(), isEd = wasMode && wasMode.type==='edit', tid = isEd ? wasMode.id : (rpcName==='create_pos_transaction' ? data : null);
+      if(tid && (qAcc || isEd)) await sb.from('pos_transactions').update({ qris_acc: qAcc }).eq('id', tid); }
     if(isSplit || (wasMode && wasMode.type==='edit')){
       const r2 = await sb.rpc('set_tx_payments', { p_tx_id: (wasMode && wasMode.type==='edit') ? wasMode.id : data, p_payments: isSplit ? payLines : null, p_cash_received: isSplit ? cashReceived : null });
       if(r2.error) toast('Transaksi tersimpan, tapi rincian split gagal: '+r2.error.message);
@@ -2744,7 +2755,7 @@ function lihatStruk(id){
     subtotal: Number(r.subtotal) - (r.pos_transaction_items||[]).filter(isShipItem).reduce((t,i)=>t+Number(i.unit_price)*i.qty,0), discountTotal: Number(r.discount_total)-(Number(r.gofood_promo)||0)-(Number(r.gofood_commission)||0)-(Number(r.tiktok_promo)||0)-(Number(r.tiktok_fee)||0), plat: r.payment_method==='tiktok'?'TikTok Go':'GoFood', voucher: r.voucher_code||null, gfPromo:(Number(r.gofood_promo)||0)+(Number(r.tiktok_promo)||0), gfKomisi:(Number(r.gofood_commission)||0)+(Number(r.tiktok_fee)||0), grand: Number(r.grand_total),
     payMethod: r.payment_method, cashReceived: r.cash_received!=null?Number(r.cash_received):null,
     change: r.cash_change!=null?Number(r.cash_change):null,
-    payments: r.payments || null, txId: r.id, ts: new Date(r.created_at), cashier: r.cashier_name, fromHistory: true, customer: r.customer_name || null, token: r.receipt_token || null
+    qrisAcc: r.qris_acc || null, payments: r.payments || null, txId: r.id, ts: new Date(r.created_at), cashier: r.cashier_name, fromHistory: true, customer: r.customer_name || null, token: r.receipt_token || null
   };
   if(rwWide()){
     rcDock(); showReceipt();
@@ -2779,7 +2790,7 @@ function renderRcScreen(r){
     + (r.gfKomisi>0?'<div class="rs-row"><span>Komisi '+esc(r.plat||'')+'</span><span>−'+rp(r.gfKomisi)+'</span></div>':'')
     + (r.ongkir>0?'<div class="rs-row"><span>🏍️ Ongkir</span><span>'+rp(r.ongkir)+'</span></div>':'')
     + '</div><div class="rs-tot"><span>Total</span><span>'+rp(r.grand)+'</span></div>';
-  h += '<div>'+(r.payments&&r.payments.length ? r.payments.map(p=>'<span class="rs-pay">'+(PL[p.method]||p.method)+' '+rp(p.amount)+(p.name?' · '+esc(p.name):'')+'</span>').join('') : '<span class="rs-pay">'+(PL[r.payMethod]||r.payMethod)+'</span>')
+  h += '<div>'+(r.payments&&r.payments.length ? r.payments.map(p=>'<span class="rs-pay">'+(PL[p.method]||p.method)+' '+rp(p.amount)+(p.name?' · '+esc(p.name):'')+'</span>').join('') : '<span class="rs-pay">'+(PL[r.payMethod]||r.payMethod)+'</span>')+(r.qrisAcc?'<span class="rs-pay">QRIS · '+esc(r.qrisAcc)+'</span>':'')
     + (r.cashReceived!=null?'<span class="rs-pay">Diterima '+rp(r.cashReceived)+'</span>':'') + (r.change>0?'<span class="rs-pay">Kembali '+rp(r.change)+'</span>':'') + (r.voucher?'<span class="rs-pay">Voucher '+esc(r.voucher)+'</span>':'') + '</div>';
   h += '<button class="rs-toggle" onclick="const s=this.closest(\'.sheet\');s.classList.toggle(\'rc-show-print\');this.textContent=s.classList.contains(\'rc-show-print\')?\'▲ Sembunyikan format struk\':\'▼ Lihat format struk (buat print)\'">▼ Lihat format struk (buat print)</button>';
   box.innerHTML = h;
