@@ -981,7 +981,8 @@ body{ max-width:none; }
     <input class="search-inp" id="ov-search" type="search" placeholder="Cari produk..." oninput="renderOverview(this.value)">
     <div class="sort-row">
       <select class="sort-select" id="sort-select" onchange="changeSort(this.value)">
-        <option value="cat">Urutan kategori (default)</option>
+        <option value="rak">Urutan rak (default)</option>
+        <option value="cat">Urutan kategori</option>
         <option value="amount-asc">Stok: sedikit → banyak</option>
         <option value="amount-desc">Stok: banyak → sedikit</option>
         <option value="name">Nama A-Z</option>
@@ -2014,7 +2015,7 @@ let ovFilter = 'all';
 let thresholdSedikit = 3;
 let waMaster = '6281092249354';
 let collapsedCats = new Set();
-let sortMode = 'cat';
+let sortMode = 'rak'; let shelfSlots = [];
 let manualCatOrder = [];
 let manualItemOrder = {};
 let manualEditMode = false;
@@ -2233,7 +2234,7 @@ async function loadUserPrefs() {
   if (!currentUser.id) { initManualOrder(); return; }
   const { data, error } = await sb.from('user_preferences').select('*').eq('user_id', currentUser.id).single();
   if (!error && data) {
-    sortMode = data.sort_mode || 'cat';
+    sortMode = data.sort_mode || 'rak';
     manualCatOrder = (data.manual_cat_order && data.manual_cat_order.length) ? data.manual_cat_order : categories.map(c=>c.id);
     manualItemOrder = data.manual_item_order && Object.keys(data.manual_item_order).length ? data.manual_item_order : {};
     document.getElementById('sort-select').value = sortMode;
@@ -2271,7 +2272,8 @@ async function loadStockNow() {
   if (!ovl.querySelector('.ov-row')) ovl.innerHTML = '<div class="loading"><div class="spinner"></div>Memuat...</div>';
   const [{ data, error }, kemarinRes] = await Promise.all([
     sb.rpc('get_current_stock', { p_branch_id: branch }),
-    sb.rpc('get_stok_kemarin', { p_branch_id: branch })
+    sb.rpc('get_stok_kemarin', { p_branch_id: branch }),
+    sb.from('shelf_slots').select('rak,deck,pos,product_id').eq('branch_id', branch).order('pos').then(r=>{ shelfSlots = r.data||[]; })
   ]);
   const kemarinMap = {};
   if (kemarinRes && kemarinRes.data) kemarinRes.data.forEach(r => { kemarinMap[r.product_name] = r.stok_kemarin; });
@@ -2302,7 +2304,7 @@ function fmtDate(iso){ if(!iso)return''; const d=new Date(iso); const p=x=>Strin
 function changeSort(mode) {
   sortMode = mode; manualEditMode = false;
   document.getElementById('manual-edit-btn').style.display = (mode==='manual')?'':'none';
-  document.getElementById('expand-toggle-btn').style.display = (mode==='manual'||mode==='cat')?'':'none';
+  document.getElementById('expand-toggle-btn').style.display = (mode==='manual'||mode==='cat'||mode==='rak')?'':'none';
   if (mode==='manual') collapsedCats = new Set(categories.map(c=>c.id));
   saveUserPrefs();
   renderOverview(document.getElementById('ov-search').value);
@@ -2313,14 +2315,15 @@ function toggleManualEdit() {
   if (!manualEditMode) saveUserPrefs();
   renderOverview(document.getElementById('ov-search').value);
 }
+function ovColKeys(){ return (sortMode==='rak'&&shelfSlots.length) ? Array.from({length:20},(_,i)=>'rak'+i) : categories.map(c=>c.id); }
 function toggleExpandAll() {
-  const anyOpen = categories.some(c=>!collapsedCats.has(c.id));
-  collapsedCats = anyOpen ? new Set(categories.map(c=>c.id)) : new Set();
+  const anyOpen = ovColKeys().some(k=>!collapsedCats.has(k));
+  collapsedCats = anyOpen ? new Set(ovColKeys()) : new Set();
   updateExpandBtnLabel();
   renderOverview(document.getElementById('ov-search').value);
 }
 function updateExpandBtnLabel() {
-  const anyOpen = categories.some(c=>!collapsedCats.has(c.id));
+  const anyOpen = ovColKeys().some(k=>!collapsedCats.has(k));
   const btn = document.getElementById('expand-toggle-btn');
   if (btn) btn.textContent = anyOpen?'⊟ Tutup semua':'⊞ Buka semua';
 }
@@ -2353,7 +2356,25 @@ function renderOverview(filter='') {
   const wrap = document.getElementById('overview-list');
   if (!Object.keys(stockNow).length) { wrap.innerHTML = '<div class="empty">Belum ada data stok</div>'; return; }
 
-  if (sortMode==='cat' || sortMode==='manual') {
+  if (sortMode==='rak' && shelfSlots.length) {
+    const byId={}; products.forEach(p=>byId[p.id]=p);
+    const secs=[], seen=new Set();
+    shelfSlots.forEach(sl=>{ const p=byId[sl.product_id]; if(!p) return; const k=sl.rak+(sl.deck?' · '+sl.deck:''); let sc=secs.find(x=>x.k===k); if(!sc){sc={k,n:[]};secs.push(sc);} sc.n.push(p.name); seen.add(p.name); });
+    const rest=products.filter(p=>!seen.has(p.name)).map(p=>p.name); if(rest.length) secs.push({k:'Lainnya',n:rest});
+    let html='';
+    secs.forEach((sc,i)=>{
+      let arr=sc.n.filter(n=>stockNow[n]!==undefined && n.toLowerCase().includes(filter.toLowerCase()));
+      if (ovFilter!=='all') arr=arr.filter(n=>statusOf(stockNow[n].now)===ovFilter);
+      if(!arr.length) return;
+      const key='rak'+i, isCol=collapsedCats.has(key);
+      html+=`<div class="cat-header cat-collapsible" onclick="toggleCatCollapse('${key}')">🗄️ ${sc.k}<span class="cat-chevron ${isCol?'':'open'}">▼</span></div>`;
+      if(!isCol) html+='<div class="prod-list">'+ovListHtml(arr)+'</div>';
+    });
+    wrap.innerHTML = html || '<div class="empty">Tidak ada produk</div>';
+    updateExpandBtnLabel();
+    return;
+  }
+  if (sortMode==='cat' || sortMode==='manual' || sortMode==='rak') {
     const catList = sortMode==='manual'
       ? manualCatOrder.map(id=>categories.find(c=>c.id===id)).filter(Boolean).concat(categories.filter(c=>!manualCatOrder.includes(c.id)))
       : categories;
