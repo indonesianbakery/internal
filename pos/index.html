@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13a</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2236,7 +2236,7 @@ function openPayment(){
 }
 // ===== QRIS DINAMIS (nominal otomatis) =====
 let QRIS_CACHE = {};
-async function loadQris(){ if(!currentBranch || QRIS_CACHE[currentBranch]!==undefined) return; try{ const { data } = await sb.from('branch_qris').select('label,sort,payload,merchant_name').eq('branch_id',currentBranch).order('sort'); QRIS_CACHE[currentBranch] = (data&&data.length) ? data : null; }catch(e){} }
+async function loadQris(){ if(!currentBranch || QRIS_CACHE[currentBranch]!==undefined) return; try{ const { data } = await sb.from('branch_qris').select('label,sort,payload,merchant_name').eq('branch_id',currentBranch).eq('active',true).order('sort'); QRIS_CACHE[currentBranch] = (data&&data.length) ? data : null; }catch(e){} }
 let qrisSel = null;
 function qrisList(){ const l = QRIS_CACHE[currentBranch]; return Array.isArray(l) ? l : []; }
 function qrisCur(){ const l = qrisList(); if(!l.length) return null; let k = qrisSel; if(!k){ try{ k = localStorage.getItem('qris_sel_'+currentBranch); }catch(e){} } return l.find(x=>x.label===k) || l[0]; }
