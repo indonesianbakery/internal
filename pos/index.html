@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13a</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13b</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2516,6 +2516,29 @@ async function savePreorder(){
   closeSheet('sheet-po-form'); toast('✅ Pesanan #'+data.id+(e?' diperbarui':' tersimpan')+(row.order_kind==='pesanan'?' · 🔔 dikirim ke store':'')+(dp>0&&dpChanged?' · DP '+rp(dp)+' masuk shift ini':''));
   loadPoBadge();
 }
+// tandai pesanan online sudah dibayar lunas (uang masuk ke shift sekarang)
+async function poLunasMenu(id){
+  const el = document.getElementById('po-lm-'+id); if(!el) return;
+  if(el.style.display==='flex'){ el.style.display='none'; return; }
+  await loadQris(); const Q = qrisList();
+  const b = (lbl, m, acc) => `<button class="sheet-btn ghost" style="margin:0;flex:1;min-width:90px;padding:8px;font-size:13px;" onclick="poSetLunas(${id},'${m}',${acc?`'${acc}'`:'null'})">${lbl}</button>`;
+  el.innerHTML = '<div style="width:100%;font-size:12px;color:var(--text2)">Dibayar lewat apa?</div>' + (Q.length>1 ? Q.map(q=>b('📱 QRIS '+q.label,'qris',q.label)).join('') : b('📱 QRIS','qris',Q[0]?Q[0].label:null)) + b('🏦 Transfer','transfer') + b('💵 Cash','cash');
+  el.style.display='flex';
+}
+async function poSetLunas(id, m, acc){
+  const r = poRows.find(x=>x.id===id); if(!r) return;
+  if(!currentShift){ toast('Buka shift dulu, biar uangnya tercatat di shift'); return; }
+  const amt = Math.max(0, Number(r.total||0) - Number(r.dp||0));
+  const { error } = await sb.from('pos_preorders').update({ paid_rest: amt, paid_rest_method: m, paid_rest_qris_acc: m==='qris'?acc:null, paid_rest_shift_id: currentShift.id, paid_rest_at: new Date().toISOString(), paid_rest_by: currentUser.nama }).eq('id', id);
+  if(error){ toast('Gagal: '+error.message); return; }
+  toast('💚 Pesanan #'+id+' lunas '+rp(amt)); await renderPreorders();
+}
+async function poUnLunas(id){
+  if(!confirm('Batalkan status lunas pesanan #'+id+'?')) return;
+  const { error } = await sb.from('pos_preorders').update({ paid_rest: 0, paid_rest_method: null, paid_rest_qris_acc: null, paid_rest_shift_id: null, paid_rest_at: null, paid_rest_by: null }).eq('id', id);
+  if(error){ toast('Gagal: '+error.message); return; }
+  toast('Status lunas dibatalkan'); await renderPreorders();
+}
 async function openPreorders(){ openSheet('sheet-po'); document.getElementById('po-list').innerHTML = '<div class="prod-empty">Memuat...</div>'; await renderPreorders(); }
 async function renderPreorders(){
   document.getElementById('po-tab-open').classList.toggle('primary', poTab==='pesan');
@@ -2529,20 +2552,24 @@ async function renderPreorders(){
   document.getElementById('po-list').innerHTML = poRows.map(r=>{
     const day = poDay(r.pickup_at), late = r.status==='pesan' && day<t, isToday = day===t;
     const when = new Date(r.pickup_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
-    const tag = r.status==='diambil' ? '✅ Diambil' : r.status==='batal' ? '❌ Batal' : late ? '⚠️ Lewat tanggal' : isToday ? '🔔 Hari ini' : '';
+    const pre = Number(r.dp||0)+Number(r.paid_rest||0), lunas = r.status==='pesan' && Number(r.paid_rest||0)>0;
+    const tag = r.status==='diambil' ? '✅ Diambil' : r.status==='batal' ? '❌ Batal' : [lunas?'💚 Lunas':'', late ? '⚠️ Lewat tanggal' : isToday ? '🔔 Hari ini' : ''].filter(Boolean).join(' · ');
     return `<div class="shift-row" style="display:block;padding:10px 12px;border:1.5px solid ${late||isToday?'#F5C2C0':'var(--border)'};border-radius:12px;margin-bottom:8px;">
       <div style="display:flex;justify-content:space-between;gap:8px;"><b>#${r.id} · ${r.customer_name}</b><span style="font-size:12px;font-weight:700;">${tag}</span></div>
       <div style="font-size:13px;color:var(--text2);">📅 ${when}${r.phone?' · 📞 '+r.phone:''}</div>
       <div style="font-size:13px;margin-top:4px;">${(r.items||[]).map(i=>i.qty+'x '+i.name).join(', ')}</div>
       ${r.note?`<div style="font-size:13px;margin-top:4px;background:#FEF3C7;padding:5px 8px;border-radius:8px;">📝 ${r.note}</div>`:''}
-      <div style="font-size:13px;margin-top:4px;">Total <b>${rp(r.total)}</b>${r.dp>0?' · DP '+rp(r.dp)+' ('+r.dp_method+') · Sisa <b>'+rp(r.total-r.dp)+'</b>':''}</div>
+      <div style="font-size:13px;margin-top:4px;">Total <b>${rp(r.total)}</b>${r.dp>0?' · DP '+rp(r.dp)+' ('+r.dp_method+')':''}${Number(r.paid_rest||0)>0?' · <b style="color:#1e8449">Lunas '+rp(r.paid_rest)+' ('+r.paid_rest_method+(r.paid_rest_qris_acc?' '+r.paid_rest_qris_acc:'')+')</b>':''}${pre>0&&r.total-pre>0?' · Sisa <b>'+rp(r.total-pre)+'</b>':''}</div>
       ${r.status==='pesan'?`<div style="display:flex;gap:6px;margin-top:8px;">
         <button class="sheet-btn primary" style="margin:0;flex:2;padding:9px;" onclick="pickupPreorder(${r.id})">Ambil & Bayar</button>
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="editPreorder(${r.id})">✏️ Edit</button>
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="copyPoEvent(${r.id})">📋 Event</button>
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="sendPoBill(${r.id})">🧾 Tagihan</button>
+        ${r.total-pre>0?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;color:#1e8449;" onclick="poLunasMenu(${r.id})">✅ Lunas</button>`:''}
+        ${Number(r.paid_rest||0)>0?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="poUnLunas(${r.id})">↩︎ Belum lunas</button>`:''}
         ${r.phone?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="waPreorder(${r.id})">💬 WA</button>`:''}
-        <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;color:var(--r);" onclick="cancelPreorder(${r.id})">Batal</button></div>`:''}
+        <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;color:var(--r);" onclick="cancelPreorder(${r.id})">Batal</button></div>
+        <div id="po-lm-${r.id}" style="display:none;gap:6px;margin-top:6px;flex-wrap:wrap;"></div>`:''}
     </div>`;
   }).join('');
 }
@@ -2580,7 +2607,7 @@ async function sendPoBill(id){
   const r = poRows.find(x=>x.id===id); if(!r) return;
   if(!r.public_token){ toast('Link tagihan belum ada, coba refresh'); return; }
   const url = 'https://indonesianbakery.github.io/struk/?b='+r.public_token;
-  const sisa = Math.max(0, Number(r.total||0) - Number(r.dp||0));
+  const sisa = Math.max(0, Number(r.total||0) - Number(r.dp||0) - Number(r.paid_rest||0));
   const msg = `Halo kak ${r.customer_name} 😊\nBerikut tagihan pesanan #${r.id} di Indonesian Bakery ${BRANCHES[currentBranch]||''}:\n${(r.items||[]).map(i=>'- '+i.qty+'x '+i.name).join('\n')}\n\nTotal ${rp(r.total)}${Number(r.dp)>0?' · sudah DP '+rp(r.dp):''}\n*Sisa bayar ${rp(sisa)}*\n\nDetail & QRIS (nominal otomatis keisi):\n${url}\n\nSetelah bayar, mohon kirim bukti bayarnya di chat ini ya. Terima kasih! 🍞`;
   if(r.phone){ let ph = r.phone.replace(/\D/g,''); if(ph.startsWith('0')) ph = '62'+ph.slice(1); window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg), '_blank'); }
   else { try{ await navigator.clipboard.writeText(msg); toast('📋 Pesan tagihan tersalin (no. WA kosong), tinggal paste'); }catch(e){ prompt('Salin pesan ini:', msg); } }
@@ -2620,7 +2647,7 @@ function pickupPreorder(id){
   cart = (r.items||[]).map(i=>({ product_id:i.product_id, name:i.name, qty:i.qty, price:Number(i.price), item_discount:Number(i.item_discount)||0, is_gift:!!i.is_gift, gift_reason:i.gift_reason||null }));
   discountTotal = Number(r.discount_total)||0;
   updateCartBar();
-  poPickup = { id:r.id, dp:Number(r.dp)||0, name:r.customer_name };
+  poPickup = { id:r.id, dp:(Number(r.dp)||0)+(Number(r.paid_rest)||0), name:r.customer_name };
   closeSheet('sheet-po');
   openPayment();
   document.getElementById('customer-name-inp').value = r.customer_name;
@@ -2632,7 +2659,7 @@ function pickupPreorder(id){
     if(tot-poPickup.dp>0) splitLines.push({ method:'cash', amount: tot-poPickup.dp, name:'' });
     renderSplit(); syncSplitCash(); calcChange();
   }
-  document.getElementById('pay-total-sub').textContent = 'Total: '+rp(tot)+' · 📝 Pesanan #'+r.id+(poPickup.dp>0?' (DP '+rp(poPickup.dp)+')':'');
+  document.getElementById('pay-total-sub').textContent = 'Total: '+rp(tot)+' · 📝 Pesanan #'+r.id+(poPickup.dp>=tot?' (sudah LUNAS)':poPickup.dp>0?' (DP '+rp(poPickup.dp)+')':'');
 }
 // ===== MODE OFFLINE: antre transaksi di HP, kirim otomatis pas online =====
 function offKey(){ return 'pos_offq_'+currentBranch; }
