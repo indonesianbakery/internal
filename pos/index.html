@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13d</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13e</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -810,6 +810,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
       <div style="flex:1.3;"><label class="form-lbl">DP (Rp)</label><input class="form-inp mono" id="po-dp" inputmode="numeric" placeholder="0" oninput="fmtMoneyInp(this);poCalc()" style="text-align:right;font-weight:800;"></div>
       <div style="flex:1;"><label class="form-lbl">DP via</label><select class="form-inp" id="po-dp-m"><option value="cash">💵 Cash</option><option value="qris">📱 QRIS</option><option value="transfer">🏦 Transfer</option><option value="debit">💳 Debit</option></select></div>
     </div>
+    <div class="form-row" style="display:flex;align-items:center;gap:8px;"><label class="form-lbl" style="margin:0;flex:1;">🛵 Ongkir (via Ojol)</label><input class="form-inp mono" id="po-ongkir" inputmode="numeric" placeholder="0" oninput="fmtMoneyInp(this);poCalc()" style="flex:1.3;text-align:right;font-weight:800;"></div>
     <div class="change-box"><div class="lbl">Sisa bayar pas ambil</div><div class="val" id="po-rest">Rp0</div></div>
     <button class="sheet-btn ghost hidden" id="btn-po-items" onclick="closeSheet('sheet-po-form');openCart()">🛒 Ubah isi pesanan</button>
     <button class="sheet-btn primary" id="btn-po-save" onclick="savePreorder()">Simpan Pesanan</button>
@@ -2471,6 +2472,7 @@ function openPoForm(){
     document.getElementById('po-phone').value = e.phone||'';
     document.getElementById('po-note').value = e.note||'';
     document.getElementById('po-dp').value = Number(e.dp)>0 ? Number(e.dp).toLocaleString('id-ID') : '';
+    document.getElementById('po-ongkir').value = Number(e.ongkir)>0 ? Number(e.ongkir).toLocaleString('id-ID') : '';
     if(e.dp_method) document.getElementById('po-dp-m').value = e.dp_method;
     document.getElementById('po-date').value = poDay(e.pickup_at);
     document.getElementById('po-time').value = new Date(e.pickup_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'});
@@ -2479,11 +2481,13 @@ function openPoForm(){
     document.getElementById('po-ful').value = e.fulfillment||'ambil';
     e._filled = true;
   } else if(!e){
-    ['po-name','po-phone','po-note','po-dp'].forEach(id=>document.getElementById(id).value='');
+    ['po-name','po-phone','po-note','po-dp','po-ongkir'].forEach(id=>document.getElementById(id).value='');
     const tm = new Date(Date.now()+86400000).toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
     document.getElementById('po-date').value = tm; document.getElementById('po-date').min = todayJkt();
     document.getElementById('po-kind').value = 'preorder'; document.getElementById('po-ful').value = 'ambil';
   }
+  if(!e && shipFee>0) document.getElementById('po-ongkir').value = Number(shipFee).toLocaleString('id-ID');
+  shipFee = 0; // ongkir pesanan diisi di form ini
   poKind(false);
   document.getElementById('po-form-sub').textContent = cart.reduce((t,c)=>t+c.qty,0)+' item · Total '+rp(calcGrandTotal());
   poCalc(); closeSheet('sheet-cart'); openSheet('sheet-po-form'); if(!custList) loadCustomers();
@@ -2497,11 +2501,12 @@ function poKind(changed){
     if(k==='pesanan') document.getElementById('po-time').value = new Date(Date.now()+3600000).toLocaleTimeString('en-GB',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'});
   }
 }
-function poCalc(){ const dp = parseMoney(document.getElementById('po-dp').value||'0')||0; const r = calcGrandTotal()-dp; document.getElementById('po-rest').textContent = r<0 ? 'DP kelebihan' : rp(r); }
+function poOngkir(){ return Math.max(0, parseMoney(document.getElementById('po-ongkir').value||'0')||0); }
+function poCalc(){ const dp = parseMoney(document.getElementById('po-dp').value||'0')||0; const r = calcGrandTotal()+poOngkir()-dp; document.getElementById('po-rest').textContent = r<0 ? 'DP kelebihan' : rp(r); }
 async function savePreorder(){
   const name = document.getElementById('po-name').value.trim(), d = document.getElementById('po-date').value, tm = document.getElementById('po-time').value||'10:00';
   if(!name || !d){ toast('Nama & tanggal ambil wajib diisi'); return; }
-  const total = calcGrandTotal(), dp = parseMoney(document.getElementById('po-dp').value||'0')||0;
+  const ongkir = poOngkir(), total = calcGrandTotal()+ongkir, dp = parseMoney(document.getElementById('po-dp').value||'0')||0;
   if(dp>total){ toast('DP gak boleh lebih dari total'); return; }
   const e = poEdit;
   const dpChanged = !e || Number(e.dp||0)!==dp;
@@ -2511,7 +2516,7 @@ async function savePreorder(){
     pickup_at: new Date(d+'T'+tm+':00+07:00').toISOString(), note: document.getElementById('po-note').value.trim()||null,
     items: cart.map(c=>({ product_id:c.product_id, name:c.name, qty:c.qty, price:c.price, item_discount:c.item_discount||0, is_gift:!!c.is_gift, gift_reason:c.gift_reason||null })),
     order_kind: document.getElementById('po-kind').value, fulfillment: document.getElementById('po-ful').value,
-    discount_total: discountTotal||0, total, dp, dp_method: dp>0 ? document.getElementById('po-dp-m').value : null,
+    discount_total: discountTotal||0, total, ongkir, dp, dp_method: dp>0 ? document.getElementById('po-dp-m').value : null,
     dp_shift_id: dp>0 ? (e && !dpChanged ? e.dp_shift_id : (currentShift ? currentShift.id : null)) : null, created_by: currentUser.nama };
   try{ const cr = await sb.rpc('upsert_customer', { p_name: row.customer_name, p_phone: row.phone, p_branch: currentBranch, p_by: currentUser.nama }); if(!cr.error && cr.data) row.customer_id = cr.data; custList = null; }catch(_){}
   let data, error;
@@ -2573,7 +2578,7 @@ async function renderPreorders(){
       <div style="font-size:13px;color:var(--text2);">📅 ${when}${r.phone?' · 📞 '+r.phone:''}</div>
       <div style="font-size:13px;margin-top:4px;">${(r.items||[]).map(i=>i.qty+'x '+i.name).join(', ')}</div>
       ${r.note?`<div style="font-size:13px;margin-top:4px;background:#FEF3C7;padding:5px 8px;border-radius:8px;">📝 ${r.note}</div>`:''}
-      <div style="font-size:13px;margin-top:4px;">Total <b>${rp(r.total)}</b>${r.dp>0?' · DP '+rp(r.dp)+' ('+r.dp_method+')':''}${Number(r.paid_rest||0)>0?' · <b style="color:#1e8449">Lunas '+rp(r.paid_rest)+' ('+r.paid_rest_method+(r.paid_rest_qris_acc?' '+r.paid_rest_qris_acc:'')+')</b>':''}${pre>0&&r.total-pre>0?' · Sisa <b>'+rp(r.total-pre)+'</b>':''}</div>
+      <div style="font-size:13px;margin-top:4px;">Total <b>${rp(r.total)}</b>${Number(r.ongkir)>0?' <span style="color:var(--text2)">(+ongkir '+rp(r.ongkir)+')</span>':''}${r.dp>0?' · DP '+rp(r.dp)+' ('+r.dp_method+')':''}${Number(r.paid_rest||0)>0?' · <b style="color:#1e8449">Lunas '+rp(r.paid_rest)+' ('+r.paid_rest_method+(r.paid_rest_qris_acc?' '+r.paid_rest_qris_acc:'')+')</b>':''}${pre>0&&r.total-pre>0?' · Sisa <b>'+rp(r.total-pre)+'</b>':''}</div>
       ${r.status==='pesan'?`<div style="display:flex;gap:6px;margin-top:8px;">
         <button class="sheet-btn primary" style="margin:0;flex:2;padding:9px;" onclick="pickupPreorder(${r.id})">Ambil & Bayar</button>
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="editPreorder(${r.id})">✏️ Edit</button>
@@ -2622,7 +2627,7 @@ async function sendPoBill(id){
   if(!r.public_token){ toast('Link tagihan belum ada, coba refresh'); return; }
   const url = 'https://indonesianbakery.github.io/struk/?b='+r.public_token;
   const sisa = Math.max(0, Number(r.total||0) - Number(r.dp||0) - Number(r.paid_rest||0));
-  const msg = `Halo kak ${r.customer_name} 😊\nBerikut tagihan pesanan #${r.id} di Indonesian Bakery ${BRANCHES[currentBranch]||''}:\n${(r.items||[]).map(i=>'- '+i.qty+'x '+i.name).join('\n')}\n\nTotal ${rp(r.total)}${Number(r.dp)>0?' · sudah DP '+rp(r.dp):''}\n*Sisa bayar ${rp(sisa)}*\n\nDetail & QRIS (nominal otomatis keisi):\n${url}\n\nSetelah bayar, mohon kirim bukti bayarnya di chat ini ya. Terima kasih! 🍞`;
+  const msg = `Halo kak ${r.customer_name} 😊\nBerikut tagihan pesanan #${r.id} di Indonesian Bakery ${BRANCHES[currentBranch]||''}:\n${(r.items||[]).map(i=>'- '+i.qty+'x '+i.name).join('\n')}${Number(r.ongkir)>0?'\n- Ongkir '+rp(r.ongkir):''}\n\nTotal ${rp(r.total)}${Number(r.dp)>0?' · sudah DP '+rp(r.dp):''}\n*Sisa bayar ${rp(sisa)}*\n\nDetail & QRIS (nominal otomatis keisi):\n${url}\n\nSetelah bayar, mohon kirim bukti bayarnya di chat ini ya. Terima kasih! 🍞`;
   shareChoose('🧾 Tagihan #'+r.id, msg, r.phone, url);
 }
 async function copyPoEvent(id){
@@ -2679,6 +2684,7 @@ function pickupPreorder(id){
   discountTotal = Number(r.discount_total)||0;
   updateCartBar();
   poPickup = { id:r.id, dp:(Number(r.dp)||0)+(Number(r.paid_rest)||0), name:r.customer_name };
+  shipFee = Number(r.ongkir)||0;
   closeSheet('sheet-po');
   openPayment();
   document.getElementById('customer-name-inp').value = r.customer_name;
