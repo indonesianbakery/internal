@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13b</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13c</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -850,6 +850,19 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
   </div>
 </div>
 
+<div class="sheet-overlay" id="sheet-share">
+  <div class="sheet">
+    <button class="sheet-close" onclick="closeSheet('sheet-share')">✕</button>
+    <div class="sheet-title" id="shr-title">Kirim</div>
+    <div id="shr-prev" style="white-space:pre-wrap;font-size:13px;background:var(--bg,#faf6f6);border:1px solid var(--border);border-radius:10px;padding:10px;margin:10px 0;max-height:38vh;overflow-y:auto;"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+      <button type="button" class="sheet-btn ghost" style="margin:0;padding:12px;" onclick="shareDo('copy')">📋 Salin pesan</button>
+      <button type="button" class="sheet-btn ghost" style="margin:0;padding:12px;" id="shr-link" onclick="shareDo('link')">🔗 Salin link tagihan</button>
+      <button type="button" class="sheet-btn ghost" style="margin:0;padding:12px;" id="shr-wa" onclick="shareDo('wa')">💬 Buka WhatsApp</button>
+      <button type="button" class="sheet-btn ghost" style="margin:0;padding:12px;" id="shr-share" onclick="shareDo('share')">📤 Bagikan…</button>
+    </div>
+  </div>
+</div>
 <div class="sheet-overlay" id="sheet-ojol">
   <div class="sheet">
     <button class="sheet-close" onclick="closeSheet('sheet-ojol')">✕</button>
@@ -2609,8 +2622,7 @@ async function sendPoBill(id){
   const url = 'https://indonesianbakery.github.io/struk/?b='+r.public_token;
   const sisa = Math.max(0, Number(r.total||0) - Number(r.dp||0) - Number(r.paid_rest||0));
   const msg = `Halo kak ${r.customer_name} 😊\nBerikut tagihan pesanan #${r.id} di Indonesian Bakery ${BRANCHES[currentBranch]||''}:\n${(r.items||[]).map(i=>'- '+i.qty+'x '+i.name).join('\n')}\n\nTotal ${rp(r.total)}${Number(r.dp)>0?' · sudah DP '+rp(r.dp):''}\n*Sisa bayar ${rp(sisa)}*\n\nDetail & QRIS (nominal otomatis keisi):\n${url}\n\nSetelah bayar, mohon kirim bukti bayarnya di chat ini ya. Terima kasih! 🍞`;
-  if(r.phone){ let ph = r.phone.replace(/\D/g,''); if(ph.startsWith('0')) ph = '62'+ph.slice(1); window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg), '_blank'); }
-  else { try{ await navigator.clipboard.writeText(msg); toast('📋 Pesan tagihan tersalin (no. WA kosong), tinggal paste'); }catch(e){ prompt('Salin pesan ini:', msg); } }
+  shareChoose('🧾 Tagihan #'+r.id, msg, r.phone, url);
 }
 async function copyPoEvent(id){
   const r = poRows.find(x=>x.id===id); if(!r) return;
@@ -2625,12 +2637,30 @@ async function copyPoEvent(id){
   try{ await navigator.clipboard.writeText(txt); toast('📋 Tersalin! Paste di Event WA (baris pertama = judul)'); }
   catch(e){ prompt('Salin teks ini:', txt); }
 }
+// pilih cara kirim: salin pesan / salin link / WhatsApp / bagikan
+let _shr = null;
+function shareChoose(title, msg, phone, url){
+  _shr = { msg, phone, url };
+  document.getElementById('shr-title').textContent = title;
+  document.getElementById('shr-prev').textContent = msg;
+  document.getElementById('shr-link').style.display = url ? '' : 'none';
+  document.getElementById('shr-wa').style.display = phone ? '' : 'none';
+  document.getElementById('shr-share').style.display = navigator.share ? '' : 'none';
+  openSheet('sheet-share');
+}
+async function shareDo(k){
+  const S = _shr; if(!S) return;
+  if(k==='wa'){ let ph = String(S.phone||'').replace(/\D/g,''); if(ph.startsWith('0')) ph = '62'+ph.slice(1); window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(S.msg), '_blank'); }
+  else if(k==='share'){ try{ await navigator.share({ text: S.msg }); }catch(e){ return; } }
+  else { const t = k==='link' ? S.url : S.msg; try{ await navigator.clipboard.writeText(t); toast(k==='link'?'🔗 Link tersalin':'📋 Pesan tersalin, tinggal paste'); }catch(e){ prompt('Salin:', t); } }
+  closeSheet('sheet-share');
+}
 function waPreorder(id){
   const r = poRows.find(x=>x.id===id); if(!r || !r.phone) return;
   let ph = r.phone.replace(/\D/g,''); if(ph.startsWith('0')) ph = '62'+ph.slice(1);
   const when = new Date(r.pickup_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
   const msg = `Halo kak ${r.customer_name} 😊\nPesanan #${r.id} di Indonesian Bakery ${BRANCHES[currentBranch]||''}:\n${(r.items||[]).map(i=>'- '+i.qty+'x '+i.name).join('\n')}\n\nJadwal ambil: ${when}\nTotal ${rp(r.total)}${r.dp>0?' · DP '+rp(r.dp)+' · sisa '+rp(r.total-r.dp):''}\n\nTerima kasih! 🍞`;
-  window.open('https://wa.me/'+ph+'?text='+encodeURIComponent(msg), '_blank');
+  shareChoose('💬 Pesan #'+r.id, msg, r.phone, null);
 }
 async function cancelPreorder(id){
   const r = poRows.find(x=>x.id===id); if(!r) return;
