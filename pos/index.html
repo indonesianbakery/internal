@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13c</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13d</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -1367,7 +1367,8 @@ async function openCloseShift(){
   if(error || !data){ toast('Gagal load ringkasan shift'); return; }
   _shiftSum = data;
   const sh = data.shift;
-  const expected = Number(sh.opening_cash) + Number(data.cash);
+  const ongk = Number(data.ongkir)||0, ongkLaci = data.ongkir_from_drawer!==false;
+  const expected = Number(sh.opening_cash) + Number(data.cash) - (ongkLaci ? ongk : 0);
   _shiftSum.expected = expected;
   document.getElementById('shift-close-sub').textContent = BRANCHES[currentBranch]+' · dibuka '+jamWIB(sh.opened_at)+' oleh '+sh.opened_by;
   let html = `<div class="shift-row"><span>Kas awal</span><b>${rp(sh.opening_cash)}</b></div>
@@ -1377,7 +1378,7 @@ async function openCloseShift(){
     <div class="shift-row"><span>💳 Debit</span><b>${rp(data.debit||0)}</b></div>
     <div class="shift-row"><span>🟢 GoFood</span><b>${rp(data.gofood||0)}</b></div>
     ${Number(data.tiktok)>0?`<div class="shift-row"><span>🎵 TikTok (bersih)</span><b>${rp(data.tiktok)}</b></div>`:''}
-    <div class="shift-row"><span>Jumlah transaksi</span><b>${data.tx_count}</b></div>`;
+    <div class="shift-row"><span>Jumlah transaksi</span><b>${data.tx_count}</b></div>${ongk>0?`<div class="shift-row" style="color:var(--text2)"><span>🛵 Ongkir (titipan${ongkLaci?', dibayar ke kurir dari laci':''})</span><b>${ongkLaci?'−':''}${rp(ongk)}</b></div><div class="shift-row" style="font-size:12px;color:var(--text2)"><span>&nbsp;&nbsp;Omzet tanpa ongkir</span><b>${rp(['cash','qris','transfer','debit','gofood','tiktok'].reduce((t,k)=>t+(Number(data[k])||0),0)-Number(data.dp_in||0)-ongk)}</b></div>`:''}`;
   (data.per_kasir||[]).forEach(k=>{ html += `<div class="shift-row" style="font-size:12px;"><span>&nbsp;&nbsp;· ${k.nama} (${k.n} trx)</span><b>${rp(k.total)}</b></div>`; });
   html += `<div class="shift-row tot"><span>Harusnya di laci</span><b>${rp(expected)}</b></div>`;
   const est = await loadDrawerEst();

@@ -4581,13 +4581,13 @@ function waRp(n){ return 'Rp'+Math.round(Number(n)||0).toLocaleString('id-ID'); 
 function waDateLong(dateStr){ const p=String(dateStr).split('-').map(Number); const d=new Date(p[0],p[1]-1,p[2]); return WA_DAY[d.getDay()]+', '+p[2]+' '+WA_MON[p[1]-1]+' '+p[0]; }
 function waLink(text){ return 'https://wa.me/'+waMaster+'?text='+encodeURIComponent(text); }
 async function fetchPosDay(dateStr){
-  const { data, error } = await sb.from('pos_transactions').select('grand_total,payment_method,pos_transaction_items(product_id,product_name,qty,is_gift)')
+  const { data, error } = await sb.from('pos_transactions').select('grand_total,payment_method,pos_transaction_items(product_id,product_name,qty,unit_price,is_gift)')
     .eq('branch_id',branch).gte('created_at',dateStr+'T00:00:00+07:00').lte('created_at',dateStr+'T23:59:59+07:00').limit(2000);
   if (error) return null;
-  const pos={ trx:0, total:0, pcs:0, byPay:{}, top:{} };
+  const pos={ trx:0, total:0, pcs:0, byPay:{}, top:{}, ongkir:0 };
   (data||[]).forEach(t=>{
     const g=Number(t.grand_total)||0; pos.trx++; pos.total+=g; const m=t.payment_method||'lain'; pos.byPay[m]=(pos.byPay[m]||0)+g;
-    (t.pos_transaction_items||[]).forEach(i=>{ if(i.is_gift) return; const nm=String(i.product_name||''); if(i.product_id==null && /^ongkir/i.test(nm)) return; pos.pcs+=i.qty||0; if(i.product_id==null) return; /* rekap cash register (CR) & item tanpa produk gak masuk Terlaris */ const k=nm||'?'; pos.top[k]=(pos.top[k]||0)+(i.qty||0); });
+    (t.pos_transaction_items||[]).forEach(i=>{ if(i.is_gift) return; const nm=String(i.product_name||''); if(/^ongkir/i.test(nm)){ const a=(Number(i.qty)||0)*(Number(i.unit_price)||0); pos.ongkir+=a; pos.total-=a; pos.byPay[m]=(pos.byPay[m]||0)-a; return; } pos.pcs+=i.qty||0; if(i.product_id==null) return; /* rekap cash register (CR) & item tanpa produk gak masuk Terlaris */ const k=nm||'?'; pos.top[k]=(pos.top[k]||0)+(i.qty||0); });
   });
   return pos;
 }
@@ -4598,7 +4598,7 @@ function waPosBlock(pos, judul){
   const pay=['cash','qris','transfer','debit','gofood','lain'].filter(k=>pos.byPay[k]>0).map(k=>(WA_PAY[k]||'Lainnya')+' '+waRp(pos.byPay[k]));
   const top=Object.keys(pos.top).sort((a,b)=>pos.top[b]-pos.top[a]||a.localeCompare(b)).slice(0,5).map(k=>waName(k)+' '+pos.top[k]);
   return '━━━━━━━━━━━━━━\n■ *'+judul+'*\nTotal *'+waRp(pos.total)+'*\nTransaksi '+pos.trx+' · '+pos.pcs+' pcs'
-    +(pay.length?'\nBayar: '+pay.join(' · '):'')+(top.length?'\nTerlaris: '+top.join(' · '):'')+'\n'+WA_POS_NOTE;
+    +(pay.length?'\nBayar: '+pay.join(' · '):'')+(pos.ongkir>0?'\nOngkir (titipan, tidak dihitung) '+waRp(pos.ongkir):'')+(top.length?'\nTerlaris: '+top.join(' · '):'')+'\n'+WA_POS_NOTE;
 }
 function waLarisBlock(l){
   if (!l || !l.total) return '';
