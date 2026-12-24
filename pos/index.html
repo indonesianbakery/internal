@@ -460,7 +460,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13e</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13f</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2875,8 +2875,9 @@ async function openRiwayat(){
     .order('id',{ascending:false});
   if(error){ toast('Gagal load riwayat'); return; }
   const rows = data||[];
-  const total = rows.reduce((s,r)=>s+Number(r.grand_total),0);
-  document.getElementById('riwayat-sub').textContent = rows.length+' transaksi · Total '+rp(total);
+  const ongk = rows.reduce((s,r)=>s+(r.pos_transaction_items||[]).filter(i=>/^ongkir/i.test(String(i.product_name||''))).reduce((t,i)=>t+Number(i.qty)*Number(i.unit_price),0),0);
+  const total = rows.reduce((s,r)=>s+Number(r.grand_total),0) - ongk;
+  document.getElementById('riwayat-sub').textContent = rows.length+' transaksi · Total '+rp(total)+(ongk>0?' (+ ongkir titipan '+rp(ongk)+')':'');
   window._rwRows = rows;
   document.getElementById('btn-manual-tx').style.display = canManageTx() ? '' : 'none';
   document.getElementById('riwayat-list').innerHTML = rows.map(r=>{
