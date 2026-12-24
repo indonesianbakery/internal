@@ -406,6 +406,13 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
   #sheet-payment #btn-confirm-pay{margin-top:8px; padding:12px;}
   #sheet-payment #qris-block{grid-column:2 !important; grid-row:1 / span 12; align-self:start; margin-top:44px;}
   #sheet-payment #split-block .sheet-btn{padding:8px;}
+  #sheet-payment.split-qr #qris-block{grid-column:1 !important; grid-row:auto !important; margin-top:6px !important;}
+  #sheet-payment.split-qr #qris-list{display:none;}
+  #sheet-payment.split-qr #qris-block > div:nth-of-type(2){display:none;}
+  #sheet-payment.split-qr #qris-block{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;text-align:left;}
+  #sheet-payment.split-qr #qris-block.hidden{display:none;}
+  #sheet-payment.split-qr #qris-cv{grid-row:span 4;width:110px !important;height:110px !important;}
+  #sheet-payment.split-qr #qris-cv{width:130px !important;height:130px !important;}
 }
 </style>
 </head>
@@ -460,7 +467,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13f</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13g</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2269,8 +2276,9 @@ function qrisAmtNow(){ if(payMethod==='split') return splitLines.filter(l=>l.met
 function renderQrisPay(){
   const blk = document.getElementById('qris-block'); if(!blk) return;
   const q = qrisCur(), amt = qrisAmtNow();
-  const show = q && q.payload && !(typeof isCrPay==='function' && isCrPay()) && (payMethod==='qris' || (payMethod==='split' && amt>0)) && amt>0 && typeof qrcode!=='undefined';
-  blk.classList.toggle('hidden', !show); if(!show) return;
+  const crCart = cart.length && cart.every(c=>c.product_id==null && /^CR /.test(String(c.name||'')));
+  const show = q && q.payload && !(typeof isCrPay==='function' && isCrPay()) && !crCart && (payMethod==='qris' || (payMethod==='split' && amt>0)) && amt>0 && typeof qrcode!=='undefined';
+  blk.classList.toggle('hidden', !show); document.getElementById('sheet-payment').classList.toggle('split-qr', payMethod==='split'); if(!show) return;
   const txt = qrisAmount(q.payload, amt), cv = document.getElementById('qris-cv');
   drawQrTo(cv.getContext('2d'), txt, 0, 0, cv.width);
   document.getElementById('qris-amt').textContent = rp(amt); document.getElementById('qris-mer').textContent = q.merchant_name||'';
