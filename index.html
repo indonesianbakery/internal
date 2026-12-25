@@ -5397,6 +5397,7 @@ function closeProdDetail(){ document.getElementById('pm-detail-modal').classList
 function refreshPmDetail(){ if(pmParentKey!==null) renderParentDetail(); else if(pmDetailId!==null) renderProdDetail(); }
 function openProdDetail(id){ pmDetailId=id; pmParentKey=null; document.getElementById('pm-detail-modal').classList.add('open'); renderProdDetail(); }
 function openMemberPage(){ location.href='member/'; }
+function openFotoPage(){ location.href='foto/'; }
 function openPesananPage(){ location.href='pesanan/'; }
 async function pdStamp(id,on){ const { error } = await sb.from('products').update({member_stamp:on}).eq('id',id); if(error) return alert('Gagal: '+error.message); const p=products.find(x=>x.id===id); if(p) p.member_stamp=on; }
 function renderProdDetail(){
@@ -6445,6 +6446,7 @@ const SB_NAV = [
     {group:'mkt', ic:'🎯', label:'Marketing', items:[
       {scr:'marketing', ic:'📣', label:'Promo & Ads', roles:['master'], fn:'openMarketing'},
       {scr:'member', ic:'🎟️', label:'Member & Voucher', roles:['master'], fn:'openMemberPage'},
+      {scr:'foto', ic:'📷', label:'Foto Produk (order online)', roles:['master'], fn:'openFotoPage'},
       {scr:'kontak', ic:'📇', label:'Kontak Pelanggan', roles:['master'], fn:'openKontak'},
     ]},
     {scr:'pesanan', key:'online', ic:'🔔', label:'Order Online', roles:['master','manager'], fn:'openPesananPage'},
