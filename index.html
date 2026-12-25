@@ -6474,7 +6474,10 @@ const SB_NAV = [
   ]},
 ];
 function navOpenSet(){ try{ const v=localStorage.getItem('ib_nav_open'); return new Set(v?JSON.parse(v):['s:Utama']); }catch(e){ return new Set(['s:Utama']); } }
-function navTog(el){ const p=el.parentElement; p.classList.toggle('open'); const o=navOpenSet(); if(p.classList.contains('open')) o.add(p.dataset.k); else o.delete(p.dataset.k); try{ localStorage.setItem('ib_nav_open',JSON.stringify([...o])); }catch(e){} }
+function navSecClosed(){ try{ const v=localStorage.getItem('ib_nav_sec_closed'); return new Set(v?JSON.parse(v):[]); }catch(e){ return new Set(); } }
+function navTog(el){ const p=el.parentElement; p.classList.toggle('open');
+  if(p.dataset.k.indexOf('s:')===0){ const c=navSecClosed(); if(p.classList.contains('open')) c.delete(p.dataset.k); else c.add(p.dataset.k); try{ localStorage.setItem('ib_nav_sec_closed',JSON.stringify([...c])); }catch(e){} return; }
+  const o=navOpenSet(); if(p.classList.contains('open')) o.add(p.dataset.k); else o.delete(p.dataset.k); try{ localStorage.setItem('ib_nav_open',JSON.stringify([...o])); }catch(e){} }
 function navLeaf(it, sub){
   return '<div class="sb-item'+(sub?' sb-subitem':'')+'" data-scr="'+it.scr+'" onclick="navTo('+"'"+it.scr+"','"+(it.fn||'')+"'"+')"><span class="ic">'+it.ic+'</span> '+it.label+'</div>';
 }
@@ -6483,7 +6486,7 @@ function renderSidebar(){
   if(!currentUser) return;
   document.getElementById('sb-user-nm').textContent = currentUser.nama;
   document.getElementById('sb-user-rl').innerHTML = (ROLE_LABEL[currentUser.role]||currentUser.role)+' · '+loginKind()+' <span style="opacity:.7">· Lihat profil ›</span>';
-  const role = currentUser.role, open=navOpenSet();
+  const role = currentUser.role, open=navOpenSet(), secClosed=navSecClosed();
   let html='';
   SB_NAV.forEach(sec=>{
     let body='';
@@ -6497,7 +6500,7 @@ function renderSidebar(){
     });
     if(!body) return;
     const k='s:'+sec.section;
-    html+='<div class="sb-sec'+(open.has(k)?' open':'')+'" data-k="'+k+'"><div class="sb-section sb-tog" onclick="navTog(this)">'+sec.section+'<span class="sb-chev">›</span></div><div class="sb-body">'+body+'</div></div>';
+    html+='<div class="sb-sec'+(!secClosed.has(k)?' open':'')+'" data-k="'+k+'"><div class="sb-section sb-tog" onclick="navTog(this)">'+sec.section+'<span class="sb-chev">›</span></div><div class="sb-body">'+body+'</div></div>';
   });
   document.getElementById('sb-nav').innerHTML = html;
   renderFastActions();
