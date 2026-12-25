@@ -228,7 +228,7 @@ async function loadOnline(){
   const {data,error}=await sb.from('online_orders').select('*').order('created_at',{ascending:false}).limit(60);
   if(!$('onList'))return;
   if(error){$('onList').innerHTML='<p class="muted">Gagal memuat: '+esc(error.message)+'</p>';return}
-  const L=data||[],wait=L.filter(o=>o.status==='menunggu_bayar');
+  const A=data||[],hid=o=>!o.proof_url&&(o.status==='menunggu_bayar'||o.status==='batal'),L=A.filter(o=>!hid(o)),N=A.filter(o=>hid(o)&&o.status==='menunggu_bayar'),wait=L.filter(o=>o.status==='menunggu_bayar');
   $('onCnt').textContent=wait.length?'('+wait.length+')':'';
   const card=o=>`<div class="card ord ${o.status==='menunggu_bayar'?'baru':o.status==='dibayar'?'diterima':o.status==='diambil'?'selesai':'batal'}">
    <div class="nm">#${o.id} ${esc(o.customer_name)}</div>
@@ -238,7 +238,7 @@ async function loadOnline(){
    <div class="meta">Total <b>Rp${Math.round(o.total).toLocaleString('id-ID')}</b> · ambil ${o.order_date?o.order_date.split('-').reverse().join('/'):'-'} · dipesan ${fmt(o.created_at)}${o.phone?` · <a href="${waLink(o.phone)}" target="_blank">💬 ${esc(o.phone)}</a>`:''}</div>
    <div class="meta">${o.proof_url?`📎 <a href="#" onclick="oProof('${esc(o.proof_url)}');return false">Lihat bukti bayar</a>`:(o.status==='menunggu_bayar'?'<b style="color:#b45309">⚠️ Belum ada bukti bayar</b>':'')}</div>
    <div class="acts">${o.status==='menunggu_bayar'?`<button class="btn sm" onclick="oSet(${o.id},'dibayar')">💳 Dibayar</button>`:''}${o.status==='dibayar'?`<button class="btn sm" onclick="oSet(${o.id},'diambil')">✓ Diambil</button>`:''}${['menunggu_bayar','dibayar'].includes(o.status)?`<button class="btn sm ghost" onclick="oSet(${o.id},'batal')">Batal</button>`:''}${['dibayar','batal','diambil'].includes(o.status)?`<button class="btn sm grey" onclick="oSet(${o.id},'menunggu_bayar')">Kembalikan ke menunggu</button>`:''}</div></div>`;
-  $('onList').innerHTML=(L.length?L.map(card).join(''):'<div class="card muted">Belum ada order online.</div>')+'<p class="muted">💳 Dibayar → pesanan langsung bunyi di HP store. Selesai di store → otomatis jadi Diambil & stok terpotong.</p>';
+  $('onList').innerHTML=(L.length?L.map(card).join(''):'<div class="card muted">Belum ada order online yang sudah bayar.</div>')+(N.length?`<details><summary class="muted" style="cursor:pointer;padding:10px 0">Belum bayar (${N.length})</summary>${N.map(card).join('')}</details>`:'')+'<p class="muted">💳 Dibayar → pesanan langsung bunyi di HP store. Selesai di store → otomatis jadi Diambil & stok terpotong.</p>';
 }
 async function oProof(path){const {data,error}=await sb.storage.from('order-proofs').createSignedUrl(path,600);if(error)return toast('Gagal membuka bukti: '+error.message);window.open(data.signedUrl,'_blank')}
 async function oSet(id,st){if(!confirm('Ubah order #'+id+' jadi "'+OST[st]+'"?'))return;const {error}=await sb.from('online_orders').update({status:st}).eq('id',id);if(error)return toast('Gagal: '+error.message);toast('Order #'+id+' → '+OST[st]);loadOnline();loadOrders()}
