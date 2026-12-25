@@ -85,8 +85,11 @@ async function shrink(f){
   const draw=M=>{const s=Math.min(1,M/Math.max(img.width,img.height)),c=document.createElement('canvas');
     c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c};
   let c=draw(900), clear=false;
-  if(f.type!=='image/jpeg'){const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=4)if(d[i]<250){clear=true;break}}
-  if(clear) c=draw(600); // latar transparan: simpan WebP (Safari otomatis PNG), bukan JPEG
+  if(f.type!=='image/jpeg'){const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let x0=c.width,y0=c.height,x1=-1,y1=-1;
+    for(let i=3,n=0;i<d.length;i+=4,n++){if(d[i]<250)clear=true;if(d[i]>20){const x=n%c.width,y=(n/c.width)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+    if(clear&&x1>=0){ // latar transparan: buang ruang kosong di pinggir, simpan WebP (Safari otomatis PNG)
+      const k=img.width/c.width,sx=x0*k,sy=y0*k,sw=(x1-x0+1)*k,sh=(y1-y0+1)*k,s=Math.min(1,600/Math.max(sw,sh)),t=document.createElement('canvas');
+      t.width=Math.max(1,Math.round(sw*s));t.height=Math.max(1,Math.round(sh*s));t.getContext('2d').drawImage(img,sx,sy,sw,sh,0,0,t.width,t.height);c=t}}
   return await new Promise(r=>c.toBlob(b=>r(b||f),clear?'image/webp':'image/jpeg',.85));
 }
 async function upload(id,f){
