@@ -177,7 +177,12 @@ input,button{font-family:inherit;}
   body *{visibility:hidden;}
   #receipt-print, #receipt-print *{visibility:visible;}
   #receipt-print{position:absolute; left:0; top:0; width:100%;}
+  body.po-printing #receipt-print, body.po-printing #receipt-print *{visibility:hidden !important;}
+  body.po-printing #po-print, body.po-printing #po-print *{visibility:visible !important;}
+  #po-print{position:absolute; left:0; top:0; width:58mm; font:12px/1.35 monospace; white-space:pre-wrap; color:#000;}
 }
+#po-print{display:none;}
+@media print{ body.po-printing #po-print{display:block;} }
 
 /* ===== UKURAN TULISAN (tombol Aa): default otomatis, iPad = Sedang ===== */
 :root{--fs:1; --text3:#85696F;}
@@ -467,7 +472,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13g</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13h</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2566,6 +2571,37 @@ async function poUnLunas(id){
   if(error){ toast('Gagal: '+error.message); return; }
   toast('Status lunas dibatalkan'); await renderPreorders();
 }
+// ===== PRINT PESANAN (ringkas, hemat kertas) =====
+function poPrintText(r){
+  const W = 32, line = '-'.repeat(W), d = new Date(r.pickup_at);
+  const tgl = d.toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Asia/Jakarta'});
+  const jam = d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'}).replace('.',':');
+  const L = [String(r.customer_name||'-').toUpperCase().slice(0,W), 'Ambil: '+tgl+' '+jam+'  #'+r.id, line];
+  (r.items||[]).forEach(i=>{ const t = (i.qty||1)+'x '+String(i.name||i.product_name||'').replace(/\s*\|\s*/g,' '); for(let k=0;k<t.length;k+=W) L.push((k?'   ':'')+t.slice(k,k+W-(k?3:0))); });
+  if(Number(r.ongkir)>0) L.push('+ Ongkir');
+  L.push(line);
+  const pre = Number(r.dp||0)+Number(r.paid_rest||0), tot = Number(r.total||0);
+  if(pre>=tot && tot>0) L.push('LUNAS'+(r.paid_rest_method?' ('+String(r.paid_rest_method).toUpperCase()+(r.paid_rest_qris_acc?' '+r.paid_rest_qris_acc:'')+')':''));
+  else if(pre>0) L.push('DP '+rp(pre)+' | SISA '+rp(tot-pre));
+  else L.push('BELUM BAYAR '+rp(tot));
+  return L.join('\n');
+}
+async function poPrint(id){
+  const r = poRows.find(x=>x.id===id); if(!r) return;
+  const txt = poPrintText(r);
+  if(navigator.bluetooth){
+    try{ const c = await bleConnect(); const enc = new TextEncoder();
+      const b = [0x1B,0x40, 0x1B,0x45,0x01, ...enc.encode(txt.split('\n')[0]+'\n'), 0x1B,0x45,0x00, ...enc.encode(txt.split('\n').slice(1).join('\n')+'\n\n\n')];
+      await bleWrite(c, new Uint8Array(b)); toast('🖨️ Pesanan #'+id+' dicetak'); return;
+    }catch(e){ if(e && e.name==='NotFoundError'){ toast('Printer belum dipilih'); return; } bleChar=null; toast('Print Bluetooth gagal, pakai print biasa'); }
+  }
+  if(/Android/i.test(navigator.userAgent)){
+    const bytes = new TextEncoder().encode('\x1B@'+txt+'\n\n\n'); location.href = 'intent:base64,' + bytesToB64(bytes) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;'; return;
+  }
+  let el = document.getElementById('po-print'); if(!el){ el = document.createElement('div'); el.id='po-print'; document.body.appendChild(el); }
+  el.textContent = txt; document.body.classList.add('po-printing');
+  setTimeout(()=>{ window.print(); setTimeout(()=>document.body.classList.remove('po-printing'), 500); }, 50);
+}
 async function openPreorders(){ openSheet('sheet-po'); document.getElementById('po-list').innerHTML = '<div class="prod-empty">Memuat...</div>'; await renderPreorders(); }
 async function renderPreorders(){
   document.getElementById('po-tab-open').classList.toggle('primary', poTab==='pesan');
@@ -2592,6 +2628,7 @@ async function renderPreorders(){
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="editPreorder(${r.id})">✏️ Edit</button>
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="copyPoEvent(${r.id})">📋 Event</button>
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="sendPoBill(${r.id})">🧾 Tagihan</button>
+        <button class="sheet-btn ghost" style="margin:0;flex:0 0 auto;padding:9px 12px;" title="Print pesanan" onclick="poPrint(${r.id})">🖨️</button>
         ${r.total-pre>0?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;color:#1e8449;" onclick="poLunasMenu(${r.id})">✅ Lunas</button>`:''}
         ${Number(r.paid_rest||0)>0?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="poUnLunas(${r.id})">↩︎ Belum lunas</button>`:''}
         ${r.phone?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="waPreorder(${r.id})">💬 WA</button>`:''}
