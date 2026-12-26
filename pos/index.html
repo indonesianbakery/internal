@@ -476,7 +476,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13i</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13j</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2590,21 +2590,30 @@ function poPrintText(r){
   else L.push('BELUM BAYAR '+rp(tot));
   return L.join('\n');
 }
-async function poPrint(id){
-  const r = poRows.find(x=>x.id===id); if(!r) return;
+function poPrint(id){
+  const r = poRows.find(x=>x.id===id); if(!r){ toast('Pesanan gak ketemu, coba buka ulang daftar'); return; }
   const txt = poPrintText(r);
-  if(navigator.bluetooth){
+  if(navigator.bluetooth){ poPrintBle(id, txt); return; }
+  poPrintPlain(txt);
+}
+async function poPrintBle(id, txt){
+  {
     try{ const c = await bleConnect(); const enc = new TextEncoder();
       const b = [0x1B,0x40, 0x1B,0x45,0x01, ...enc.encode(txt.split('\n')[0]+'\n'), 0x1B,0x45,0x00, ...enc.encode(txt.split('\n').slice(1).join('\n')+'\n\n\n')];
       await bleWrite(c, new Uint8Array(b)); toast('🖨️ Pesanan #'+id+' dicetak'); return;
-    }catch(e){ if(e && e.name==='NotFoundError'){ toast('Printer belum dipilih'); return; } bleChar=null; toast('Print Bluetooth gagal, pakai print biasa'); }
+    }catch(e){ if(e && e.name==='NotFoundError'){ toast('Printer belum dipilih'); return; } bleChar=null; toast('Print Bluetooth gagal: '+(e.message||e)); return; }
   }
+}
+function poPrintPlain(txt){
   if(/Android/i.test(navigator.userAgent)){
     const bytes = new TextEncoder().encode('\x1B@'+txt+'\n\n\n'); location.href = 'intent:base64,' + bytesToB64(bytes) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;'; return;
   }
   let el = document.getElementById('po-print'); if(!el){ el = document.createElement('div'); el.id='po-print'; document.body.appendChild(el); }
   el.textContent = txt; document.body.classList.add('po-printing');
-  setTimeout(()=>{ window.print(); setTimeout(()=>document.body.classList.remove('po-printing'), 500); }, 50);
+  const done = ()=>{ document.body.classList.remove('po-printing'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  try{ window.print(); }catch(e){ toast('Gagal buka print: '+e.message); }
+  setTimeout(done, 60000);
 }
 async function openPreorders(){ openSheet('sheet-po'); document.getElementById('po-list').innerHTML = '<div class="prod-empty">Memuat...</div>'; await renderPreorders(); }
 async function renderPreorders(){
