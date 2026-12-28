@@ -981,7 +981,7 @@ body{ max-width:none; }
 
   <div class="action-row">
     <button class="action-btn action-in" onclick="openInput('catat')" style="flex:1">📝 Catat Stok</button>
-    <button class="action-btn action-out" onclick="openInput('tutup')" style="flex:1">🌙 Tutup Hari</button>
+    <button class="action-btn action-out" onclick="openInput('tutup')" style="flex:1;display:none">🌙 Tutup Hari</button>
   </div>
 
   <div class="controls">
@@ -3253,6 +3253,16 @@ APP_UPDATES.unshift(
     ['👥 고객','고객 연락처와 회원 & 바우처는 마케팅 → 고객에 있습니다.'],
     ['🙈 숨긴 메뉴','출퇴근과 생산 메뉴는 잠시 숨겼습니다 (데이터는 안전합니다). 설정 → 숨긴 메뉴에서 다시 켤 수 있습니다.']], go:'대시보드 열기', fn:'openDashboardTab'}});
 function openDashboardTab(){ navTo('dashboard',''); }
+APP_UPDATES.unshift(
+ {v:'2026-12-28-tutup-pos', roles:['master','manager','karyawan'],
+  id:{title:'🆕 Update: Tutup Toko di POS', intro:'Tutup toko sekarang dilakukan di POS, bukan di app ini lagi.', steps:[
+    ['🔒 Di POS: Tutup shift','Pencet tutup shift di POS seperti biasa.'],
+    ['🧺 Langkah 1: Hitung rak','POS langsung minta hitung roti di rak (urut sesuai rak). Ubah angka yang beda, lalu simpan.'],
+    ['💵 Langkah 2: Hitung laci','Lanjut hitung uang di laci, lalu tutup shift. Tombol "🌙 Tutup Hari" di Beranda app ini sudah dihapus.']], go:'Oke', fn:''},
+  ko:{title:'🆕 업데이트: POS에서 매장 마감', intro:'매장 마감은 이제 이 앱이 아니라 POS에서 합니다.', steps:[
+    ['🔒 POS: 시프트 마감','평소처럼 POS에서 시프트 마감을 누르세요.'],
+    ['🧺 1단계: 진열대 세기','POS가 진열대의 빵을 세라고 합니다 (진열대 순서). 다른 숫자만 고치고 저장하세요.'],
+    ['💵 2단계: 금고 세기','이어서 금고 현금을 세고 시프트를 마감합니다. 이 앱 홈의 "🌙 마감" 버튼은 없어졌습니다.']], go:'확인', fn:''}});
 let updCur=null, updIdx=0;
 function updLang(){ try{ return localStorage.getItem('ib_lang')==='ko'?'ko':'id'; }catch(e){ return 'id'; } }
 function updSeenKey(){ return 'ib_upd_seen_'+(currentUser&&(currentUser.id||currentUser.nama)||''); }
