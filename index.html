@@ -3263,6 +3263,13 @@ APP_UPDATES.unshift(
     ['🔒 POS: 시프트 마감','평소처럼 POS에서 시프트 마감을 누르세요.'],
     ['🧺 1단계: 진열대 세기','POS가 진열대의 빵을 세라고 합니다 (진열대 순서). 다른 숫자만 고치고 저장하세요.'],
     ['💵 2단계: 금고 세기','이어서 금고 현금을 세고 시프트를 마감합니다. 이 앱 홈의 "🌙 마감" 버튼은 없어졌습니다.']], go:'확인', fn:''}});
+(function(){ const parts=APP_UPDATES.slice().reverse(); APP_UPDATES.length=0;
+  APP_UPDATES.push({v:'2026-12-28-all', roles:['master','manager','karyawan'], parts});
+})();
+function updL(u){ const lang=updLang(), role=currentUser&&currentUser.role, ps=(u.parts||[u]).filter(x=>x.roles.includes(role)), ko=lang==='ko';
+  if(!u.parts) return u[lang];
+  return {title:ko?'🆕 앱 업데이트 (28/12)':'🆕 Update aplikasi (28/12)', intro:(ko?'이번 업데이트 내용:':'Yang baru di update ini:')+'<ul style="margin:6px 0 0 18px;padding:0">'+ps.map(x=>'<li>'+x[lang].title.replace(/^🆕\s*(Update|업데이트):\s*/,'')+'</li>').join('')+'</ul>',
+    steps:ps.flatMap(x=>x[lang].steps), go:ko?'확인':'Oke, mengerti'}; }
 let updCur=null, updIdx=0;
 function updLang(){ try{ return localStorage.getItem('ib_lang')==='ko'?'ko':'id'; }catch(e){ return 'id'; } }
 function updSeenKey(){ return 'ib_upd_seen_'+(currentUser&&(currentUser.id||currentUser.nama)||''); }
@@ -3272,9 +3279,9 @@ function updCheck(){
 }
 function updOpen(v){ updCur=APP_UPDATES.find(x=>x.v===v); updIdx=-1; updRender(); document.getElementById('upd-modal').classList.add('open'); }
 function updRender(){
-  const L=updCur[updLang()], ko=updLang()==='ko', st=L.steps, b=document.getElementById('upd-body');
+  const L=updL(updCur), ko=updLang()==='ko', st=L.steps, b=document.getElementById('upd-body');
   let h='<div translate="no"><div style="font-size:18px;font-weight:700;margin-bottom:6px">'+L.title+'</div>';
-  if(updIdx<0) h+='<div style="margin-bottom:8px">'+L.intro+'</div>'+st.map((x,i)=>'<div class="upd-step"><b>'+(i+1)+'. '+x[0]+'</b></div>').join('')
+  if(updIdx<0) h+='<div style="margin-bottom:8px">'+L.intro+'</div>'
     +'<div style="display:flex;gap:6px;margin-top:10px"><button class="mini-btn" style="flex:1" onclick="updDone()">'+(ko?'나중에':'Nanti aja')+'</button><button class="add-btn" style="flex:2" onclick="updIdx=0;updRender()">'+(ko?'▶ 둘러보기':'▶ Lihat walkthrough')+'</button></div>';
   else { const x=st[updIdx]; h+='<div class="fin-note" style="margin:0">'+(updIdx+1)+' / '+st.length+'</div><div class="upd-step" style="padding:16px"><b style="font-size:16px">'+x[0]+'</b>'+x[1]+'</div>'
     +'<div style="display:flex;gap:6px;margin-top:10px"><button class="mini-btn" style="flex:1" onclick="updIdx--;updRender()">'+(ko?'‹ 이전':'‹ Balik')+'</button>'
