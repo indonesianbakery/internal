@@ -80,7 +80,7 @@ var PAY={cash:'Tunai',qris:'QRIS',transfer:'Transfer',debit:'Debit',gofood:'GoFo
 var app=document.getElementById('app'), D=null, S={q:'',f:'all',open:null};
 function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e;}
 function dn(n){var p=String(n).split('|').map(function(x){return x.trim();});return p.length>1?p[0]+' — '+p.slice(1).join(' · '):p[0];}
-function rp(n){return 'Rp'+Math.round(Number(n)||0).toLocaleString('id-ID');}
+function rp(n){n=Math.round(Number(n)||0);return (n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID');}
 function fmtDate(s){if(!s)return '';var p=String(s).split('-').map(Number);var d=new Date(p[0],p[1]-1,p[2]);return DAY[d.getDay()]+', '+p[2]+' '+MON[p[1]-1]+' '+p[0];}
 function stamp(iso){try{return new Date(iso).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(',','');}catch(e){return '';}}
 function cls(now,thr){return now===0?'zr':(now<=thr?'lo':'ok');}
@@ -91,9 +91,9 @@ function posCard(pos,title){
   if(!pos.trx){c.appendChild(el('div','dt','Belum ada transaksi tercatat di POS.'));c.appendChild(el('div','note','Penjualan sebenarnya di toko bisa berbeda.'));return c;}
   c.appendChild(el('div','big',rp(pos.total)));
   var r=el('div','row');r.appendChild(el('span','',pos.trx+' transaksi'));r.appendChild(el('span','',pos.pcs+' pcs'));c.appendChild(r);
-  var ks=Object.keys(pos.byPay||{}).filter(function(k){return pos.byPay[k]>0;});
+  var ks=Object.keys(pos.byPay||{}).filter(function(k){return !!pos.byPay[k];});
   if(ks.length){var ch=el('div','chips');ks.forEach(function(k){ch.appendChild(el('span','chip',(PAY[k]||k)+' '+rp(pos.byPay[k])));});c.appendChild(ch);}
-  if(pos.ongkir>0)c.appendChild(el('div','dt','🛵 Titipan ongkir '+rp(pos.ongkir)+' (untuk kurir, tidak masuk total). Kalau dibayar QRIS, uang di bank lebih besar segini; kalau kurir dibayar cash dari laci, uang laci lebih kecil segini.'));
+  if(pos.ongkir>0)c.appendChild(el('div','dt','🛵 Titipan ongkir '+rp(pos.ongkir)+' (untuk kurir, tidak masuk total)'+(pos.ongkirCash?'. Kurir dibayar cash, jadi sudah dipotong dari Tunai.':'')));
   if(pos.top&&pos.top.length){var ul=el('ul','top');pos.top.forEach(function(t){var li=el('li');li.appendChild(el('span','',dn(t[0])));li.appendChild(el('b','',String(t[1])));ul.appendChild(li);});c.appendChild(el('div','dt','Terlaris'));c.appendChild(ul);}
   c.appendChild(el('div','note','Hanya transaksi yang tercatat di POS. Penjualan sebenarnya di toko bisa berbeda.'));
   return c;
