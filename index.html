@@ -3038,16 +3038,19 @@ function setFinTab(t){
 }
 function setFinBasis(k){ finBasis=k; finRenderRingkasan(); }
 
+// ongkir = titipan (dibayar lagi ke kurir), bukan pendapatan toko: dikeluarkan dari semua laporan penjualan
+function posOngkir(t){ return (t.pos_transaction_items||[]).reduce((s,i)=>s+(!i.is_gift&&/^ongkir/i.test(String(i.product_name||''))?(Number(i.qty)||0)*(Number(i.unit_price)||0):0),0); }
 async function finFetchPos(from,to,branches){
   const startISO=from+'T00:00:00+07:00', endISO=finAddDays(to,1)+'T00:00:00+07:00', size=1000;
   let all=[];
   for(let page=0; page<20; page++){
-    const { data, error } = await sb.from('pos_transactions').select('created_at,branch_id,grand_total,payment_method,discount_total')
+    const { data, error } = await sb.from('pos_transactions').select('created_at,branch_id,grand_total,payment_method,discount_total,pos_transaction_items(product_name,qty,unit_price,is_gift)')
       .in('branch_id',branches).gte('created_at',startISO).lt('created_at',endISO).order('created_at',{ascending:true}).range(page*size,page*size+size-1);
     if(error) return {rows:all,error};
     all=all.concat(data||[]);
     if(!data||data.length<size) break;
   }
+  all.forEach(t=>{ t.ongkir=posOngkir(t); t.grand_total=(Number(t.grand_total)||0)-t.ongkir; });
   return {rows:all};
 }
 async function finFetchEstimate(from,to,branches){
@@ -3075,12 +3078,12 @@ async function loadKeuangan(){
   ]);
   const S={}, P={}, E=est||{};
   ((dep&&dep.data)||[]).forEach(r=>{ S[r.deposit_date]=(S[r.deposit_date]||0)+Number(r.net_profit||0); });
-  let totP={total:0,cash:0,qris:0,transfer:0,n:0,disc:0};
+  let totP={total:0,cash:0,qris:0,transfer:0,n:0,disc:0,ongkir:0};
   (pos.rows||[]).forEach(t=>{
     const d=new Date(t.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
     if(!P[d]) P[d]={total:0,cash:0,qris:0,transfer:0,n:0};
     const amt=Number(t.grand_total)||0, m=(t.payment_method||'').toLowerCase();
-    P[d].total+=amt; P[d].n++; totP.total+=amt; totP.n++; totP.disc+=Number(t.discount_total)||0;
+    P[d].total+=amt; P[d].n++; totP.total+=amt; totP.n++; totP.disc+=Number(t.discount_total)||0; totP.ongkir+=t.ongkir||0;
     if(m==='cash'||m==='qris'||m==='transfer'){ P[d][m]+=amt; totP[m]+=amt; }
   });
   finExpErr = (exp&&exp.error) ? exp.error : null;
@@ -3121,7 +3124,7 @@ function finRenderPenjualan(){
     +'<div class="fin-card"><small>💵 Cash</small><b>'+fmtRp(d.totP.cash)+'</b></div>'
     +'<div class="fin-card"><small>📱 QRIS</small><b>'+fmtRp(d.totP.qris)+'</b></div>'
     +'<div class="fin-card"><small>🏦 Transfer</small><b>'+fmtRp(d.totP.transfer)+'</b></div></div>'
-    +'<div class="fin-note">'+d.totP.n+' transaksi · diskon total '+fmtRp(d.totP.disc)+'</div>'
+    +'<div class="fin-note">'+d.totP.n+' transaksi · diskon total '+fmtRp(d.totP.disc)+(d.totP.ongkir>0?'<br>🛵 Titipan ongkir '+fmtRp(d.totP.ongkir)+' (untuk kurir, tidak dihitung sebagai penjualan)':'')+'</div>'
     +'<div class="section-label">Per hari</div>';
   if(!dates.length) h+='<div class="empty">Belum ada data penjualan di periode ini</div>';
   h+=dates.map(ds=>{
@@ -3263,8 +3266,16 @@ APP_UPDATES.unshift(
     ['🔒 POS: 시프트 마감','평소처럼 POS에서 시프트 마감을 누르세요.'],
     ['🧺 1단계: 진열대 세기','POS가 진열대의 빵을 세라고 합니다 (진열대 순서). 다른 숫자만 고치고 저장하세요.'],
     ['💵 2단계: 금고 세기','이어서 금고 현금을 세고 시프트를 마감합니다. 이 앱 홈의 "🌙 마감" 버튼은 없어졌습니다.']], go:'확인', fn:''}});
+const UPD_ONGKIR={v:'2026-12-28-ongkir', roles:['master','manager'],
+  id:{title:'🆕 Update: Ongkir tidak masuk penjualan', intro:'Ongkir itu titipan untuk kurir, jadi sekarang tidak dihitung sebagai penjualan.', steps:[
+    ['🛵 Ongkir = titipan','Total penjualan di Dashboard, Keuangan, Pembukuan dan laporan rak sekarang tanpa ongkir. Jumlahnya tampil terpisah sebagai "Titipan ongkir".'],
+    ['📱 Kalau dibayar lewat QRIS','Uang di bank lebih besar sebesar ongkir. Kalau kurir dibayar cash dari laci, uang di laci lebih kecil dengan jumlah yang sama.']], go:'Oke', fn:''},
+  ko:{title:'🆕 업데이트: 배송비는 매출에서 제외', intro:'배송비는 배달 기사에게 전달하는 돈이라 이제 매출로 계산하지 않습니다.', steps:[
+    ['🛵 배송비 = 맡아 둔 돈','대시보드, 재무, 장부, 진열대 보고서의 총매출에서 배송비가 빠집니다. 금액은 "Titipan ongkir"(배송비)로 따로 표시됩니다.'],
+    ['📱 QRIS로 받은 경우','은행 입금액이 배송비만큼 더 많습니다. 기사에게 금고 현금으로 지급하면 금고 현금은 같은 금액만큼 적습니다.']], go:'확인', fn:''}};
+APP_UPDATES.unshift(UPD_ONGKIR);
 (function(){ const parts=APP_UPDATES.slice().reverse(); APP_UPDATES.length=0;
-  APP_UPDATES.push({v:'2026-12-28-all', roles:['master','manager','karyawan'], parts});
+  APP_UPDATES.push({v:'2026-12-28-all', roles:['master','manager','karyawan'], parts, marks:[UPD_ONGKIR.v]}, UPD_ONGKIR); // yang sudah lihat rangkuman cukup lihat popup ongkir
 })();
 function updL(u){ const lang=updLang(), role=currentUser&&currentUser.role, ps=(u.parts||[u]).filter(x=>x.roles.includes(role)), ko=lang==='ko';
   if(!u.parts) return u[lang];
@@ -3289,7 +3300,7 @@ function updRender(){
   b.innerHTML=h+'</div>';
 }
 function updClose(){ document.getElementById('upd-modal').classList.remove('open'); }
-function updDone(go){ let seen=[]; try{ seen=JSON.parse(localStorage.getItem(updSeenKey())||'[]'); }catch(e){} if(!seen.includes(updCur.v)) seen.push(updCur.v); try{ localStorage.setItem(updSeenKey(),JSON.stringify(seen)); }catch(e){} updClose(); if(go&&updCur.fn&&window[updCur.fn]) window[updCur.fn](); else setTimeout(updCheck,400); }
+function updDone(go){ let seen=[]; try{ seen=JSON.parse(localStorage.getItem(updSeenKey())||'[]'); }catch(e){} [updCur.v].concat(updCur.marks||[]).forEach(v=>{ if(!seen.includes(v)) seen.push(v); }); try{ localStorage.setItem(updSeenKey(),JSON.stringify(seen)); }catch(e){} updClose(); if(go&&updCur.fn&&window[updCur.fn]) window[updCur.fn](); else setTimeout(updCheck,400); }
 async function openBahan(){ show('bahan'); bhnTabs('bahan'); await loadBahan(); }
 function bhnTabs(cur){ document.querySelectorAll('.bhn-tabs').forEach(b=>{ b.innerHTML=[['bahan','📦 Stok','openBahan'],['masuk','📥 Barang Masuk','openMasuk'],['harga','💰 Harga','openHarga']].map(t=>'<button class="'+(t[0]===cur?'on':'')+'" onclick="'+t[2]+'()">'+t[1]+'</button>').join(''); }); }
 async function loadBahan(){
@@ -4043,14 +4054,15 @@ async function pbkJualPos(){
   try{
     const br=f.cabang.toLowerCase(); let rows=[];
     for(let pg=0;pg<10;pg++){
-      const { data, error } = await sb.from('pos_transactions').select('payment_method,grand_total,payments').eq('branch_id',br)
+      const { data, error } = await sb.from('pos_transactions').select('payment_method,grand_total,payments,pos_transaction_items(product_name,qty,unit_price,is_gift)').eq('branch_id',br)
         .gte('created_at',f.tanggal+'T00:00:00+07:00').lt('created_at',finAddDays(f.tanggal,1)+'T00:00:00+07:00').order('id').range(pg*1000,pg*1000+999);
       if(error) throw new Error(error.message); rows=rows.concat(data||[]); if(!data||data.length<1000) break;
     }
     const v={}; const add=(m,a)=>{ const k=PBK_POSMAP[String(m||'').toLowerCase()]||'cash'; v[k]=(v[k]||0)+Math.round(+a||0); };
-    rows.forEach(t=>{ if(t.payment_method==='split'&&Array.isArray(t.payments)&&t.payments.length) t.payments.forEach(x=>add(x.method,x.amount)); else add(t.payment_method,t.grand_total); });
+    let ongk=0; rows.forEach(t=>{ let o=posOngkir(t); ongk+=o;
+      if(t.payment_method==='split'&&Array.isArray(t.payments)&&t.payments.length) t.payments.forEach(x=>{ const a=+x.amount||0, k=Math.min(o,a); o-=k; add(x.method,a-k); }); else add(t.payment_method,(+t.grand_total||0)-o); });
     f.v={}; f.pos={}; PBK_JUAL.forEach(o=>{ if(v[o.k]>0){ f.v[o.k]=String(v[o.k]); f.pos[o.k]=v[o.k]; } });
-    renderPbkJual(rows.length?'✓ '+rows.length+' transaksi POS '+f.cabang+'. Cek & koreksi kalau ada yang beda, lalu Simpan.':'Belum ada transaksi POS '+f.cabang+' di tanggal ini.',rows.length?'ok':'err');
+    renderPbkJual(rows.length?'✓ '+rows.length+' transaksi POS '+f.cabang+(ongk>0?' (tanpa titipan ongkir '+fmtRp(ongk)+')':'')+'. Cek & koreksi kalau ada yang beda, lalu Simpan.':'Belum ada transaksi POS '+f.cabang+' di tanggal ini.',rows.length?'ok':'err');
   }catch(e){ btn.disabled=false; st.textContent='⚠️ Gagal ambil POS: '+(e.message||e); st.className='pbk-st err'; }
 }
 function pbkJualSrc(k){ const f=_pbkJ; if(!f.pos) return ''; const a=+f.v[k]||0, b=f.pos[k]||0; if(!b&&!a) return ''; return a===b?'dari POS':'dikoreksi manual (POS Rp'+b.toLocaleString('id-ID')+')'; }
@@ -6105,10 +6117,10 @@ async function fetchPosPcs(days){
   const out={};
   try{
     const from=new Date(Date.now()-(days+1)*86400000).toISOString();
-    const { data } = await sb.from('pos_transactions').select('branch_id,created_at,pos_transaction_items(qty,is_gift)').gte('created_at',from).limit(5000);
+    const { data } = await sb.from('pos_transactions').select('branch_id,created_at,pos_transaction_items(product_name,qty,is_gift)').gte('created_at',from).limit(5000);
     (data||[]).forEach(t=>{
       const d=new Date(t.created_at).toLocaleDateString('sv-SE',{timeZone:'Asia/Jakarta'});
-      const q=(t.pos_transaction_items||[]).reduce((s,i)=>s+(i.is_gift?0:(i.qty||0)),0);
+      const q=(t.pos_transaction_items||[]).reduce((s,i)=>s+(i.is_gift||/^ongkir/i.test(String(i.product_name||''))?0:(i.qty||0)),0);
       (out[t.branch_id]=out[t.branch_id]||{})[d]=((out[t.branch_id]||{})[d]||0)+q;
     });
   }catch(_){}
@@ -6183,7 +6195,7 @@ async function loadSalesReport(){
   // fetch POS transactions for the period
   const periodStart = new Date(); periodStart.setDate(periodStart.getDate()-salesPeriod);
   const { data: posTrx } = await sb.from('pos_transactions')
-    .select('payment_method,grand_total,created_at')
+    .select('payment_method,grand_total,created_at,pos_transaction_items(product_name,qty,unit_price,is_gift)')
     .eq('branch_id', branch)
     .gte('created_at', periodStart.toISOString());
   const posByDate = {};
@@ -6191,9 +6203,10 @@ async function loadSalesReport(){
     const d = new Date(t.created_at);
     // convert to WIB date
     const wibDate = new Date(d.getTime() + 7*3600*1000).toISOString().slice(0,10);
-    if (!posByDate[wibDate]) posByDate[wibDate] = {cash:0, qris:0, transfer:0, total:0};
+    if (!posByDate[wibDate]) posByDate[wibDate] = {cash:0, qris:0, transfer:0, total:0, ongkir:0};
     const m = (t.payment_method||'').toLowerCase();
-    const amt = Number(t.grand_total)||0;
+    const ongk = posOngkir(t), amt = (Number(t.grand_total)||0)-ongk;
+    posByDate[wibDate].ongkir += ongk;
     if (m==='cash') posByDate[wibDate].cash += amt;
     else if (m==='qris') posByDate[wibDate].qris += amt;
     else if (m==='transfer') posByDate[wibDate].transfer += amt;
@@ -6211,6 +6224,7 @@ async function loadSalesReport(){
         +(pos.cash?`<span style="font-size:11px;background:#E8F5E9;color:#2E7D32;padding:2px 8px;border-radius:12px">💵 Cash ${fmtRp(pos.cash)}</span>`:'')
         +(pos.qris?`<span style="font-size:11px;background:#E3F2FD;color:#1565C0;padding:2px 8px;border-radius:12px">📱 QRIS ${fmtRp(pos.qris)}</span>`:'')
         +(pos.transfer?`<span style="font-size:11px;background:#F3E5F5;color:#6A1B9A;padding:2px 8px;border-radius:12px">🏦 Transfer ${fmtRp(pos.transfer)}</span>`:'')
+        +(pos.ongkir?`<span style="font-size:11px;background:#F5F5F5;color:#616161;padding:2px 8px;border-radius:12px">🛵 Titipan ongkir ${fmtRp(pos.ongkir)} (tidak dihitung)</span>`:'')
         +'</div>';
     }
     return '<div class="daily-card" id="sd-card-'+idx+'">'
@@ -6257,7 +6271,7 @@ async function toggleSalesDay(idx, dateStr){
   const { data: posT } = await sb.from('pos_transactions').select('pos_transaction_items(product_id,product_name,qty)')
     .eq('branch_id',br).gte('created_at',dateStr+'T00:00:00+07:00').lte('created_at',dateStr+'T23:59:59+07:00');
   const posQty={}, posName={}; let adaPos=false;
-  (posT||[]).forEach(t=>(t.pos_transaction_items||[]).forEach(i=>{ adaPos=true; const k=i.product_id; posQty[k]=(posQty[k]||0)+(i.qty||0); posName[k]=i.product_name; }));
+  (posT||[]).forEach(t=>(t.pos_transaction_items||[]).forEach(i=>{ if(/^ongkir/i.test(String(i.product_name||''))) return; adaPos=true; const k=i.product_id; posQty[k]=(posQty[k]||0)+(i.qty||0); posName[k]=i.product_name; }));
   perProd.forEach(x=>{ x.pos=posQty[x.id]||0; x.dibandingkan=(x.sisa!==null&&!x.masukKosong); x.selisih=x.terjual-x.pos; });
   const belumHitung=[]; // terjual di POS tapi belum ada hitungan fisik (sisa) hari itu
   perProd.filter(x=>!x.dibandingkan&&x.pos>0).forEach(x=>belumHitung.push({name:x.name,pos:x.pos}));

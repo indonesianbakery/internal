@@ -93,6 +93,7 @@ function posCard(pos,title){
   var r=el('div','row');r.appendChild(el('span','',pos.trx+' transaksi'));r.appendChild(el('span','',pos.pcs+' pcs'));c.appendChild(r);
   var ks=Object.keys(pos.byPay||{}).filter(function(k){return pos.byPay[k]>0;});
   if(ks.length){var ch=el('div','chips');ks.forEach(function(k){ch.appendChild(el('span','chip',(PAY[k]||k)+' '+rp(pos.byPay[k])));});c.appendChild(ch);}
+  if(pos.ongkir>0)c.appendChild(el('div','dt','🛵 Titipan ongkir '+rp(pos.ongkir)+' (untuk kurir, tidak masuk total). Kalau dibayar QRIS, uang di bank lebih besar segini; kalau kurir dibayar cash dari laci, uang laci lebih kecil segini.'));
   if(pos.top&&pos.top.length){var ul=el('ul','top');pos.top.forEach(function(t){var li=el('li');li.appendChild(el('span','',dn(t[0])));li.appendChild(el('b','',String(t[1])));ul.appendChild(li);});c.appendChild(el('div','dt','Terlaris'));c.appendChild(ul);}
   c.appendChild(el('div','note','Hanya transaksi yang tercatat di POS. Penjualan sebenarnya di toko bisa berbeda.'));
   return c;
