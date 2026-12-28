@@ -476,7 +476,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13l</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13m</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -721,11 +721,26 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 </div>
 
 <!-- ===== TUTUP SHIFT ===== -->
+<div class="sheet-overlay" id="sheet-rak">
+  <div class="sheet">
+    <button class="sheet-close" onclick="closeSheet('sheet-rak')">✕</button>
+    <div class="sheet-title">🧺 Tutup Toko · 1/2 Hitung Rak</div>
+    <div class="sheet-sub">Angka awal = stok sistem sekarang. Ubah yang beda aja, termasuk yang habis (0).</div>
+    <input class="form-inp" id="rak-q" placeholder="Cari roti…" oninput="rakRender()" style="margin:10px 0 6px;">
+    <div id="rak-info" style="font-size:12px;color:var(--text2);margin-bottom:6px;"></div>
+    <div id="rak-list" style="max-height:52vh;overflow-y:auto;"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button class="sheet-btn ghost" style="margin:0;flex:1;" onclick="rakSkip()">Lewati</button>
+      <button class="sheet-btn primary" style="margin:0;flex:2;" id="rak-save" onclick="rakSave()">Simpan & lanjut hitung laci →</button>
+    </div>
+  </div>
+</div>
 <div class="sheet-overlay" id="sheet-shift-close">
   <div class="sheet">
     <button class="sheet-close" onclick="closeSheet('sheet-shift-close')">✕</button>
-    <div class="sheet-title">🔒 Tutup Shift</div>
+    <div class="sheet-title">🔒 Tutup Toko · 2/2 Hitung Laci</div>
     <div class="sheet-sub" id="shift-close-sub"></div>
+    <div id="rak-warn" class="hidden" style="background:#FDF2E3;border:1.5px solid #E8B86A;color:#8a5a00;border-radius:10px;padding:9px 12px;margin-top:8px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px;">⚠️ Rak belum dihitung <button class="gf-edit" style="margin-left:auto;font-size:12px;padding:5px 10px;" onclick="closeSheet('sheet-shift-close');openRakCount()">Hitung rak</button></div>
     <div id="shift-close-summary"></div>
     <div class="form-row" style="margin-top:14px;">
       <label class="form-lbl">💵 Total uang di laci (Rp)</label>
@@ -1381,7 +1396,78 @@ async function submitOpenShift(useFloat){
   await loadShift();
   toast('Shift dibuka · kas awal '+rp(cash));
 }
+// ===== TUTUP TOKO langkah 1: hitung rak (sisa fisik) =====
+let rakRows = [];
+const rakKey = ()=> 'rak_done_'+(currentShift&&currentShift.id);
+function rakDone(){ try{ return !!localStorage.getItem(rakKey()); }catch(e){ return false; } }
+async function openRakCount(){
+  if(!currentShift){ openShiftOpenSheet(); return; }
+  document.getElementById('rak-list').innerHTML = '<div class="prod-empty">Memuat stok…</div>';
+  document.getElementById('rak-q').value = ''; openSheet('sheet-rak');
+  const [st, sl] = await Promise.all([
+    sb.rpc('get_current_stock', { p_branch_id: currentBranch }),
+    sb.from('shelf_slots').select('rak,deck,pos,product_id').eq('branch_id', currentBranch).order('pos')
+  ]);
+  if(st.error){ document.getElementById('rak-list').innerHTML = '<div class="prod-empty">Gagal memuat stok: '+st.error.message+'</div>'; return; }
+  const now = {}; (st.data||[]).forEach(r=>now[r.id]=Math.max(0, Number(r.now)||0));
+  const slot = {}; (sl.data||[]).forEach(r=>{ if(!slot[r.product_id]) slot[r.product_id]=r; });
+  const skipCat = /^(dll|titipan)$/i;
+  const list = (products||[]).filter(p=>!p.inactive && (slot[p.id] || !skipCat.test(String(catNames[p.category_id]||''))));
+  const co = (window._catOrder||[]);
+  rakRows = list.map(p=>({ id:p.id, name:p.name, sys: now[p.id]!=null?now[p.id]:Math.max(0,Number(p.stok)||0), val:null, s: slot[p.id]||null, ci: co.indexOf(p.category_id), so: p.sort_order||0 }))
+    .sort((a,b)=> (a.s?0:1)-(b.s?0:1) || (a.s&&b.s ? (Number(a.s.pos)||0)-(Number(b.s.pos)||0) : (a.ci-b.ci)||(a.so-b.so)) );
+  rakRows.forEach(r=>r.val=r.sys);
+  rakRender();
+}
+function rakGroup(r){ return r.s ? (r.s.rak||'Rak')+(r.s.deck?' · '+r.s.deck:'') : 'Belum ada di rak · '+(catNames[(products.find(p=>p.id===r.id)||{}).category_id]||'Lainnya'); }
+function rakRender(){
+  const q = (document.getElementById('rak-q').value||'').toLowerCase().trim();
+  const nm = t => String(t||'').replace(/\s*\|\s*/g,' ');
+  let last = '', h = '';
+  rakRows.forEach((r,i)=>{
+    if(q && !nm(r.name).toLowerCase().includes(q)) return;
+    const g = rakGroup(r); if(g!==last){ h += `<div style="font-weight:800;font-size:13px;color:var(--text2);margin:12px 0 4px;">${g}</div>`; last = g; }
+    const ch = r.val!==r.sys;
+    h += `<div style="display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;${ch?'background:#FFF6DA;':''}border-bottom:1px solid var(--border);">
+      <div style="flex:1;font-size:14px;">${nm(r.name)}${ch?` <small style="color:#8a5a00">(sistem ${r.sys})</small>`:''}</div>
+      <button type="button" style="width:36px;height:36px;border-radius:10px;border:1.5px solid var(--border);background:#fff;font-size:18px;font-weight:800;color:var(--text);cursor:pointer;" onclick="rakSet(${i},-1,true)">−</button>
+      <input class="form-inp mono" inputmode="numeric" value="${r.val}" onfocus="this.select()" oninput="rakSet(${i},this.value,false,this)" style="width:58px;text-align:center;font-weight:800;padding:7px 4px;">
+      <button type="button" style="width:36px;height:36px;border-radius:10px;border:1.5px solid var(--border);background:#fff;font-size:18px;font-weight:800;color:var(--text);cursor:pointer;" onclick="rakSet(${i},1,true)">+</button></div>`;
+  });
+  document.getElementById('rak-list').innerHTML = h || '<div class="prod-empty">Gak ada roti.</div>';
+  const n = rakRows.filter(r=>r.val!==r.sys).length;
+  document.getElementById('rak-info').textContent = rakRows.length+' roti · '+(n?n+' diubah dari sistem':'belum ada yang diubah');
+}
+function rakSet(i, v, delta, inp){
+  const r = rakRows[i]; if(!r) return;
+  if(delta) r.val = Math.max(0, r.val + v);
+  else { const n = parseInt(String(v).replace(/\D/g,''),10); r.val = isNaN(n)?0:n; }
+  if(inp){ const n = rakRows.filter(x=>x.val!==x.sys).length; document.getElementById('rak-info').textContent = rakRows.length+' roti · '+(n?n+' diubah dari sistem':'belum ada yang diubah'); inp.closest('div').style.background = r.val!==r.sys?'#FFF6DA':''; return; }
+  rakRender();
+}
+async function rakSave(){
+  if(!rakRows.length){ toast('Daftar rak kosong'); return; }
+  const btn = document.getElementById('rak-save'); btn.disabled = true; btn.textContent = 'Menyimpan…';
+  const items = rakRows.map(r=>({ nama: r.name, qty: r.val }));
+  const { error } = await sb.rpc('add_movement', { p_branch_id: currentBranch, p_user_name: currentUser.nama+' (tutup toko)', p_type:'sisa', p_items: items });
+  btn.disabled = false; btn.textContent = 'Simpan & lanjut hitung laci →';
+  if(error){ toast('Gagal simpan rak: '+error.message); return; }
+  try{ localStorage.setItem(rakKey(), '1'); }catch(e){}
+  const n = rakRows.filter(r=>r.val!==r.sys).length;
+  toast('✅ Rak tersimpan ('+rakRows.length+' roti'+(n?', '+n+' beda dari sistem':'')+')');
+  closeSheet('sheet-rak'); try{ loadProducts(); }catch(e){}
+  openCloseShiftLaci();
+}
+function rakSkip(){
+  if(!confirm('Rak belum dihitung. Tetap lanjut ke hitung laci?')) return;
+  closeSheet('sheet-rak'); openCloseShiftLaci();
+}
 async function openCloseShift(){
+  if(!currentShift){ openShiftOpenSheet(); return; }
+  if(!rakDone()){ openRakCount(); return; }
+  return openCloseShiftLaci();
+}
+async function openCloseShiftLaci(){
   if(!currentShift){ openShiftOpenSheet(); return; }
   if(getOffQ().length){ await syncOffline(false); if(getOffQ().length){ toast('Masih ada '+getOffQ().length+' transaksi offline belum terkirim. Sambungin internet dulu ya'); return; } }
   const { data, error } = await sb.rpc('get_shift_summary', { p_shift_id: currentShift.id });
@@ -1414,6 +1500,7 @@ async function openCloseShift(){
   denomState.close = {}; cashInp('close').value=''; toggleDenom('close', false); renderDenoms('close');
   document.getElementById('shift-float-next').value = '';
   calcShiftDiff(); calcSetor();
+  document.getElementById('rak-warn').classList.toggle('hidden', rakDone());
   openSheet('sheet-shift-close');
   const pf = await lastFloat();
   if(pf && document.getElementById('shift-float-next').value==='') document.getElementById('shift-float-next').value = Number(pf.float_next).toLocaleString('id-ID');
