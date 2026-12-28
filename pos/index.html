@@ -476,7 +476,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13k</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13l</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -985,7 +985,7 @@ const OJOL_LOW = 2;
 function ojolOff(){ try{ return JSON.parse(localStorage.getItem('ojol_off_'+currentBranch)||'{}'); }catch(e){ return {}; } }
 function ojolSave(o){ try{ localStorage.setItem('ojol_off_'+currentBranch, JSON.stringify(o)); }catch(e){} }
 function ojolLists(){
-  const off = ojolOff(), on = (products||[]).filter(p=>p.gofood_price!=null && !p.inactive);
+  const off = ojolOff(), on = (products||[]).filter(p=>!p.inactive && (p.gofood_price!=null || (_ojIds && _ojIds.has(p.id)) || (gfMap||[]).some(m=>m.product_id===p.id)));
   const habis = on.filter(p=>(p.stok||0)<=0 && !off[p.id]);
   const sedikit = on.filter(p=>(p.stok||0)>0 && (p.stok||0)<=OJOL_LOW && !off[p.id]);
   const nyala = on.filter(p=>(p.stok||0)>0 && off[p.id]);
@@ -1038,9 +1038,13 @@ function gfCsvDownload(){
   if(!gfMap.length){ toast('Import file dari GoFood dulu'); return; }
   const q = v => /[",\n]/.test(v) ? '"'+String(v).replace(/"/g,'""')+'"' : v;
   const lines = ['Kategori menu,ID menu,Nama menu,Stok tersedia? (YES/NO)'].concat(gfMap.map(m=>[m.category||'', m.gofood_id, m.gofood_name||'', gfStatus(m).st].map(q).join(',')));
-  const blob = new Blob([lines.join('\n')+'\n'], { type:'text/csv' }), a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = 'stok_gofood_'+currentBranch+'_'+new Date(Date.now()+7*3600000).toISOString().slice(0,16).replace(/[-:T]/g,'')+'.csv';
-  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  const csv = lines.join('\n')+'\n', fname = 'stok_gofood_'+currentBranch+'_'+new Date(Date.now()+7*3600000).toISOString().slice(0,16).replace(/[-:T]/g,'')+'.csv';
+  const blob = new Blob([csv], { type:'text/csv' });
+  // di iPad/iPhone/app desktop: pakai share sheet (Simpan ke File) kalau bisa
+  try{ const f = new File([blob], fname, { type:'text/csv' }); if(navigator.maxTouchPoints>0 && navigator.canShare && navigator.canShare({ files:[f] })){ navigator.share({ files:[f], title: fname }).catch(()=>{}); return; } }catch(e){}
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname;
+  document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  toast('⬇️ '+fname+' tersimpan di folder Downloads');
 }
 // kirim perubahan habis/ada-lagi ke Discord (lewat server, anti dobel antar iPad)
 let _ojT=null, _ojSig='', _ojIds=null, _ojBr=null;
