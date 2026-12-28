@@ -476,7 +476,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13j</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13k</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2576,13 +2576,16 @@ async function poUnLunas(id){
   toast('Status lunas dibatalkan'); await renderPreorders();
 }
 // ===== PRINT PESANAN (ringkas, hemat kertas) =====
+function wrapWords(t, W, ind){ const out=[]; let cur=''; String(t).split(/\s+/).forEach(w=>{ while(w.length>W-(out.length?ind:0)){ if(cur){ out.push(cur); cur=''; } const m=W-(out.length?ind:0); out.push(w.slice(0,m)); w=w.slice(m); } const lim=W-(out.length?ind:0); if(!cur) cur=w; else if((cur+' '+w).length<=lim) cur+=' '+w; else { out.push(cur); cur=w; } }); if(cur) out.push(cur); return out.map((x,i)=>(i?' '.repeat(ind):'')+x); }
 function poPrintText(r){
   const W = 32, line = '-'.repeat(W), d = new Date(r.pickup_at);
   const tgl = d.toLocaleDateString('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',timeZone:'Asia/Jakarta'});
   const jam = d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Jakarta'}).replace('.',':');
   const L = [String(r.customer_name||'-').toUpperCase().slice(0,W), 'Ambil: '+tgl+' '+jam+'  #'+r.id, line];
-  (r.items||[]).forEach(i=>{ const t = (i.qty||1)+'x '+String(i.name||i.product_name||'').replace(/\s*\|\s*/g,' '); for(let k=0;k<t.length;k+=W) L.push((k?'   ':'')+t.slice(k,k+W-(k?3:0))); });
+  (r.items||[]).forEach(i=>{ L.push(...wrapWords((i.qty||1)+'x '+String(i.name||i.product_name||'').replace(/\s*\|\s*/g,' '), W, 3)); });
   if(Number(r.ongkir)>0) L.push('+ Ongkir');
+  const nt = String(r.note||'').trim();
+  if(nt){ L.push(line); ('Catatan: '+nt).split(/\n/).forEach(ln=>L.push(...wrapWords(ln, W, 0))); }
   L.push(line);
   const pre = Number(r.dp||0)+Number(r.paid_rest||0), tot = Number(r.total||0);
   if(pre>=tot && tot>0) L.push('LUNAS'+(r.paid_rest_method?' ('+String(r.paid_rest_method).toUpperCase()+(r.paid_rest_qris_acc?' '+r.paid_rest_qris_acc:'')+')':''));
