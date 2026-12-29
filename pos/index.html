@@ -476,11 +476,12 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13p</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13q</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
     <button class="out-btn closed" id="shift-badge" onclick="openCloseShift()">Shift</button>
+    <button class="out-btn hidden" id="kc-top" onclick="openCashCount()" title="Hitung cash di laci">🧮 Cash</button>
     <button class="out-btn" id="off-btn" onclick="syncOffline(true)" style="display:none;background:#FDECEA;color:#C62828;border-color:#F5C2C0;">📴 0</button>
     <button class="out-btn" id="held-btn" onclick="openHeld()" style="display:none;background:#FEF3C7;color:#B45309;border-color:#F5D68A;">⏸️ 0</button>
     <button class="out-btn" id="po-btn" onclick="openPreorders()">📝</button>
@@ -763,6 +764,30 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
       <input class="form-inp" id="shift-close-note" placeholder="Misal: uang kembalian kurang">
     </div>
     <button class="sheet-btn primary" id="btn-close-shift" onclick="submitCloseShift()">Tutup Shift</button>
+  </div>
+</div>
+
+<!-- ===== HITUNG CASH (kalibrasi laci, tanpa tutup shift) ===== -->
+<div class="sheet-overlay" id="sheet-kc">
+  <div class="sheet">
+    <button class="sheet-close" onclick="closeSheet('sheet-kc')">✕</button>
+    <div class="sheet-title">🧮 Hitung Cash</div>
+    <div class="sheet-sub" id="kc-sub"></div>
+    <div id="kc-sum"></div>
+    <div class="form-row" style="margin-top:14px;">
+      <label class="form-lbl">💵 Uang yang ada di laci sekarang (Rp)</label>
+      <input class="form-inp mono" id="kc-cash" inputmode="numeric" placeholder="0" oninput="fmtMoneyInp(this);onCashType('kc')" style="font-size:20px;font-weight:800;text-align:right;">
+    </div>
+    <button class="sheet-btn ghost" style="margin:8px 0 0;font-size:13px;padding:9px;" onclick="toggleDenom('kc')" id="dn-tog-kc">🧮 Hitung per lembar (opsional)</button>
+    <div id="dn-wrap-kc" class="hidden"><div id="denom-kc"></div></div>
+    <div class="change-box" id="kc-diff-box"><div class="lbl" id="kc-diff-lbl">Selisih</div><div class="val" id="kc-diff-val">-</div></div>
+    <div class="form-row" style="margin-top:10px;">
+      <label class="form-lbl" id="kc-note-lbl">Catatan (opsional)</label>
+      <input class="form-inp" id="kc-note" placeholder="mis. salah kembalian, sudah disetor">
+    </div>
+    <button class="sheet-btn primary" id="btn-kc" onclick="saveCashCount()">Simpan hitungan</button>
+    <div style="font-size:12px;color:var(--text3);margin-top:6px;">Harusnya di laci akan ikut angka ini. Penjualan tidak berubah.</div>
+    <div id="kc-hist" style="margin-top:12px;"></div>
   </div>
 </div>
 
@@ -1294,13 +1319,14 @@ async function loadShift(){
   if(!currentShift) openShiftOpenSheet();
 }
 function renderShiftBadge(){
+  document.getElementById('kc-top').classList.toggle('hidden', !canCashCount());
   const b = document.getElementById('shift-badge');
   if(!b) return;
   b.className = 'out-btn ' + (currentShift ? 'open' : 'closed');
   b.textContent = currentShift ? '🟢 Shift '+jamWIB(currentShift.opened_at) : '🔴 Shift';
 }
 const DENOMS = [100000,50000,20000,10000,5000,2000,1000,500,200,100];
-const denomState = { open:{}, close:{} };
+const denomState = { open:{}, close:{}, kc:{} };
 function denomTotal(k){ return DENOMS.reduce((t,v)=>t+v*(denomState[k][v]||0),0); }
 function denomJson(k){ const o={}; DENOMS.forEach(v=>{ if(denomState[k][v]) o[v]=denomState[k][v]; }); return Object.keys(o).length?o:null; }
 function renderDenoms(k, keepInput){
@@ -1314,7 +1340,7 @@ function renderDenoms(k, keepInput){
 }
 function dAdj(k,v,d){ denomState[k][v] = Math.max(0,(denomState[k][v]||0)+d); renderDenoms(k); }
 function dSet(k,v,val){ denomState[k][v] = Math.max(0, parseInt(String(val).replace(/\D/g,''))||0); const el=document.getElementById('dn-'+k+'-'+v); if(el) el.textContent = denomState[k][v]?rp(v*denomState[k][v]):''; denomSync(k); }
-function cashInp(k){ return document.getElementById(k==='open'?'shift-open-cash':'shift-close-cash'); }
+function cashInp(k){ return document.getElementById(k==='open'?'shift-open-cash':k==='kc'?'kc-cash':'shift-close-cash'); }
 function cashVal(k){ return parseMoney(cashInp(k).value||'0')||0; }
 function cashEmpty(k){ return cashInp(k).value.trim()===''; }
 function toggleDenom(k, force){
@@ -1326,13 +1352,13 @@ function toggleDenom(k, force){
 // ketik nominal langsung -> rincian lembar dikosongin biar gak bentrok
 function onCashType(k){
   if(denomJson(k)){ denomState[k] = {}; document.getElementById('denom-'+k).innerHTML=''; renderDenoms(k, true); }
-  if(k==='close'){ calcShiftDiff(); calcSetor(); }
+  if(k==='close'){ calcShiftDiff(); calcSetor(); } else if(k==='kc') kcCalc();
 }
 function denomSync(k, keepInput){
   const t = denomTotal(k), any = !!denomJson(k);
   const inp = cashInp(k);
   if(!keepInput && (any || !document.getElementById('dn-wrap-'+k).classList.contains('hidden'))) inp.value = any ? t.toLocaleString('id-ID') : '';
-  if(k==='close'){ calcShiftDiff(); calcSetor(); }
+  if(k==='close'){ calcShiftDiff(); calcSetor(); } else if(k==='kc') kcCalc();
 }
 function fillEstDenoms(){
   if(!drawerEst){ toast('Perkiraan belum ada'); return; }
@@ -1405,6 +1431,57 @@ async function submitOpenShift(useFloat){
   closeSheet('sheet-shift-open');
   await loadShift();
   toast('Shift dibuka · kas awal '+rp(cash));
+}
+// ===== HITUNG CASH: uang fisik vs sistem, RPC sama dengan app internal (Setoran) =====
+let kcNow = null;
+// server hanya menerima master/manager yang login Google; sementara khusus Delima
+function canCashCount(){ return currentBranch==='delima' && canManageTx() && currentUser.mode==='google'; }
+async function openCashCount(){
+  if(!canCashCount()) return;
+  if(getOffQ().length){ toast('Masih ada transaksi offline yang belum terkirim. Tekan 📴 dulu'); return; }
+  denomState.kc = {}; cashInp('kc').value=''; toggleDenom('kc', false); renderDenoms('kc');
+  document.getElementById('kc-note').value = '';
+  document.getElementById('kc-sum').innerHTML = '<div class="prod-empty">Memuat...</div>'; document.getElementById('kc-hist').innerHTML = '';
+  openSheet('sheet-kc'); await kcLoad();
+}
+async function kcLoad(){
+  kcNow = null; kcCalc();
+  const br = currentBranch, [n, h] = await Promise.all([
+    sb.rpc('cash_drawer_now', { p_branch: br }),
+    sb.from('cash_counts').select('counted_at,expected,counted,difference,note,created_by').eq('branch_id', br).order('id',{ascending:false}).limit(5) ]);
+  const sum = document.getElementById('kc-sum'); sum.innerHTML = '';
+  const row = (box, a, b, cls) => { const d = document.createElement('div'); d.className = 'shift-row'+(cls||''); const x = document.createElement('span'), y = document.createElement('b'); x.textContent = a; y.textContent = b; d.append(x, y); box.append(d); return d; };
+  if(n.error){ row(sum, 'Gagal memuat: '+n.error.message, ''); return; }
+  kcNow = n.data; document.getElementById('kc-sub').textContent = BRANCHES[br]+' · '+currentUser.nama;
+  row(sum, kcNow.open ? 'Kas awal' : 'Modal dari tutup shift terakhir', rp(kcNow.base));
+  if(kcNow.open) row(sum, '💵 Cash masuk', rp(kcNow.cash));
+  if(Number(kcNow.ongkir)>0) row(sum, '🛵 Ongkir dibayar ke kurir', '−'+rp(kcNow.ongkir));
+  row(sum, 'Harusnya di laci sekarang', rp(kcNow.expected), ' tot');
+  const box = document.getElementById('kc-hist'); box.innerHTML = '';
+  if((h.data||[]).length){
+    row(box, 'Riwayat hitung', '');
+    h.data.forEach(x=>{ const d = Number(x.difference), t = new Date(x.counted_at).toLocaleString('en-GB',{timeZone:'Asia/Jakarta',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}).replace(',','');
+      row(box, t+' · '+rp(x.counted)+' · '+(x.created_by||'-')+(x.note?' · '+x.note:''), d===0?'pas ✓':(d>0?'+':'−')+rp(Math.abs(d))).style.fontSize = '12px'; });
+  }
+  kcCalc();
+}
+function kcDiff(){ return (!kcNow || cashEmpty('kc')) ? null : cashVal('kc') - Number(kcNow.expected); }
+function kcCalc(){
+  const d = kcDiff(), v = document.getElementById('kc-diff-val');
+  document.getElementById('kc-diff-lbl').textContent = d==null||d===0 ? 'Selisih' : d>0 ? 'Lebih' : 'Kurang';
+  v.textContent = d==null ? '-' : d===0 ? 'Pas ✓' : rp(Math.abs(d)); v.style.color = d ? 'var(--r)' : '';
+  document.getElementById('kc-note-lbl').textContent = d ? 'Catatan * (wajib, tulis kenapa beda)' : 'Catatan (opsional)';
+}
+async function saveCashCount(){
+  if(!kcNow){ toast('Hitungan sistem belum termuat'); return; }
+  const d = kcDiff(), note = document.getElementById('kc-note').value.trim(), v = cashVal('kc');
+  if(d==null){ toast('Isi uang yang ada di laci dulu'); return; }
+  if(d!==0 && !note){ toast('Ada selisih, tulis dulu kenapanya di catatan'); document.getElementById('kc-note').focus(); return; }
+  const btn = document.getElementById('btn-kc'); btn.disabled = true;
+  const { error } = await sb.rpc('calibrate_cash', { p_branch: currentBranch, p_counted: v, p_expected: kcNow.expected, p_note: note||null });
+  btn.disabled = false;
+  if(error){ toast(/baru berubah/.test(error.message) ? 'Ada transaksi baru. Cek lagi selisihnya, lalu simpan ulang' : 'Gagal: '+error.message); if(/baru berubah/.test(error.message)) await kcLoad(); return; }
+  closeSheet('sheet-kc'); toast('✅ Cash di laci sekarang '+rp(v)); await loadShift();
 }
 // ===== TUTUP TOKO langkah 1: hitung rak (sisa fisik) =====
 let rakRows = [];

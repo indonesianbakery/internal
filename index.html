@@ -3294,6 +3294,13 @@ APP_UPDATES.push({v:'2026-12-29-pos-grupwa', roles:['master','manager'],
   ko:{title:'🆕 업데이트: POS에서 WA 그룹으로 주문 보내기', intro:'POS 주문 목록에 보내기 버튼이 두 개 생겼습니다.', steps:[
     ['💬 Pelanggan(고객)','고객에게 보내는 메시지입니다. 복사하거나 WhatsApp에서 바로 열 수 있습니다.'],
     ['👥 Grup WA(그룹)','내부 그룹용 형식입니다: 이름, 일정, 주문, 메모, 결제 상태, 영수증 링크. 복사하거나 WhatsApp을 열어 그룹을 선택하세요.']], go:'확인', fn:''}});
+APP_UPDATES.push({v:'2026-12-29-pos-cash', roles:['master','manager'],
+  id:{title:'🆕 Update: Hitung cash Delima di POS', intro:'Uang di laci Delima bisa dihitung kapan saja dari POS, tanpa tutup shift.', steps:[
+    ['🧮 Tombol di atas POS','Buka POS cabang Delima, lalu tekan 🧮 Cash di bagian atas. Isi uang yang ada di laci.'],
+    ['📝 Kalau beda, wajib catatan','Tulis kenapa jumlahnya beda. Setelah disimpan, hitungan laci POS ikut angka baru dan penjualan tidak berubah.']], go:'Oke', fn:''},
+  ko:{title:'🆕 업데이트: POS에서 델리마 현금 세기', intro:'시프트를 마감하지 않고도 POS에서 언제든 델리마 금고 현금을 셀 수 있습니다.', steps:[
+    ['🧮 POS 위쪽 버튼','델리마 지점 POS를 열고 위쪽의 🧮 Cash 버튼을 누르세요. 금고에 있는 금액을 입력하세요.'],
+    ['📝 다르면 메모 필수','금액이 다른 이유를 적으세요. 저장하면 POS 금고 계산이 새 금액으로 바뀌고 매출은 바뀌지 않습니다.']], go:'확인', fn:''}});
 function updL(u){ const lang=updLang(), role=currentUser&&currentUser.role, ps=(u.parts||[u]).filter(x=>x.roles.includes(role)), ko=lang==='ko';
   if(!u.parts) return u[lang];
   return {title:ko?'🆕 앱 업데이트 (28/12)':'🆕 Update aplikasi (28/12)', intro:(ko?'이번 업데이트 내용:':'Yang baru di update ini:')+'<ul style="margin:6px 0 0 18px;padding:0">'+ps.map(x=>'<li>'+x[lang].title.replace(/^🆕\s*(Update|업데이트):\s*/,'')+'</li>').join('')+'</ul>',
