@@ -3287,10 +3287,10 @@ function updL(u){ const lang=updLang(), role=currentUser&&currentUser.role, ps=(
 APP_UPDATES.push({v:'2026-12-29-grupwa', roles:['master','manager'],
   id:{title:'🆕 Update: Salin pesanan ke grup WA', intro:'Pesanan sekarang bisa disalin dengan format siap kirim ke grup WA.', steps:[
     ['📋 Tab Grup WA','Buka Order Online, lalu pencet tab "📋 Grup WA". Isinya pesanan dari POS yang belum diambil dan order online yang sudah dibayar.'],
-    ['💬 Salin atau kirim','Pencet "Salin" lalu paste di grup, atau "Kirim ke WA" lalu pilih grupnya. Nomor pesanan, nominal dan link struk terisi otomatis.']], go:'Oke', fn:''},
+    ['💬 Salin atau kirim','Pencet "Salin" lalu paste di grup, atau "Kirim ke WA" lalu pilih grupnya. Jadwal, isi pesanan, status bayar dan link struk terisi otomatis.']], go:'Oke', fn:''},
   ko:{title:'🆕 업데이트: 주문을 WA 그룹으로 복사', intro:'이제 주문을 WA 그룹에 바로 보낼 수 있는 형식으로 복사할 수 있습니다.', steps:[
     ['📋 Grup WA 탭','온라인 주문을 열고 "📋 Grup WA" 탭을 누르세요. 아직 찾아가지 않은 POS 주문과 결제된 온라인 주문이 표시됩니다.'],
-    ['💬 복사 또는 보내기','"Salin"(복사)을 누르고 그룹에 붙여넣거나, "Kirim ke WA"(WA로 보내기)를 누르고 그룹을 선택하세요. 주문 번호, 금액, 영수증 링크는 자동으로 채워집니다.']], go:'확인', fn:''}});
+    ['💬 복사 또는 보내기','"Salin"(복사)을 누르고 그룹에 붙여넣거나, "Kirim ke WA"(WA로 보내기)를 누르고 그룹을 선택하세요. 일정, 주문 내용, 결제 상태, 영수증 링크는 자동으로 채워집니다.']], go:'확인', fn:''}});
 let updCur=null, updIdx=0;
 function updLang(){ try{ return localStorage.getItem('ib_lang')==='ko'?'ko':'id'; }catch(e){ return 'id'; } }
 function updSeenKey(){ return 'ib_upd_seen_'+(currentUser&&(currentUser.id||currentUser.nama)||''); }

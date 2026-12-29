@@ -236,7 +236,7 @@ function waFormat(o){
   const ph=String(o.phone||'').replace(/[\u2010-\u2015]/g,'-').replace(/\u00a0/g,' ').replace(/[^\d+\-\s]/g,'').trim();
   return [`${o.name}${ph?' | '+ph:''}`,`Jadwal ${o.ful==='ambil'?'ambil':o.ful==='antar'?'antar':'ojol jemput'}: ${o.jadwal} (${(BRANCHES[o.branch]||o.branch).replace('Jl. ','')})`,
     'Pesanan:',...(o.items||[]).map(i=>`• ${i.qty}x ${String(i.name||'').replace(/\s*\|\s*/g,' ')}`),
-    `Notes: ${String(o.note||'').trim()||'-'}`,`Status pembayaran: ${o.bayar}`,'',`${o.no} · ${rpW(o.total)}`,...(o.link?[o.link]:[])].join('\n');
+    `Notes: ${String(o.note||'').trim()||'-'}`,`Status pembayaran: ${o.bayar}`,...(o.link?[o.link]:[])].join('\n');
 }
 async function loadWa(){
   const [a,b]=await Promise.all([
