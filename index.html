@@ -3287,6 +3287,13 @@ APP_UPDATES.push({v:'2026-12-29-pos-lunas', roles:['master','manager'],
   ko:{title:'🆕 업데이트: POS 주문 바로 완납', intro:'POS의 소량 주문은 이제 계약금이 필요 없습니다.', steps:[
     ['💚 Lunas(완납) 선택','POS 주문서의 Pembayaran(결제)에서 Lunas를 누르고 결제 방법(예: QRIS)을 고르세요. 금액은 그날 시프트에 바로 기록됩니다.'],
     ['📦 대량 주문은 계약금','DP (bulk)를 누르고 금액을 입력하세요. 아직 결제 전이면 Belum bayar로 두세요.']], go:'확인', fn:''}});
+APP_UPDATES.push({v:'2026-12-29-pos-grupwa', roles:['master','manager'],
+  id:{title:'🆕 Update: Kirim pesanan ke grup WA dari POS', intro:'Di daftar Pesanan POS sekarang ada dua tombol kirim.', steps:[
+    ['💬 Pelanggan','Pesan untuk pelanggan, bisa disalin atau langsung dibuka di WhatsApp.'],
+    ['👥 Grup WA','Format untuk grup internal: nama, jadwal, pesanan, notes, status bayar dan link struk. Salin, atau buka WhatsApp lalu pilih grupnya.']], go:'Oke', fn:''},
+  ko:{title:'🆕 업데이트: POS에서 WA 그룹으로 주문 보내기', intro:'POS 주문 목록에 보내기 버튼이 두 개 생겼습니다.', steps:[
+    ['💬 Pelanggan(고객)','고객에게 보내는 메시지입니다. 복사하거나 WhatsApp에서 바로 열 수 있습니다.'],
+    ['👥 Grup WA(그룹)','내부 그룹용 형식입니다: 이름, 일정, 주문, 메모, 결제 상태, 영수증 링크. 복사하거나 WhatsApp을 열어 그룹을 선택하세요.']], go:'확인', fn:''}});
 function updL(u){ const lang=updLang(), role=currentUser&&currentUser.role, ps=(u.parts||[u]).filter(x=>x.roles.includes(role)), ko=lang==='ko';
   if(!u.parts) return u[lang];
   return {title:ko?'🆕 앱 업데이트 (28/12)':'🆕 Update aplikasi (28/12)', intro:(ko?'이번 업데이트 내용:':'Yang baru di update ini:')+'<ul style="margin:6px 0 0 18px;padding:0">'+ps.map(x=>'<li>'+x[lang].title.replace(/^🆕\s*(Update|업데이트):\s*/,'')+'</li>').join('')+'</ul>',
