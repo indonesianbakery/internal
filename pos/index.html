@@ -476,7 +476,7 @@ body.side-cart #sheet-cart .sc-more .sheet-btn{margin:3px 0;}
 <!-- ===== POS MAIN ===== -->
 <div id="screen-pos" class="hidden">
   <div id="pos-topbar">
-    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13o</small></span>
+    <span class="brand">🍞 POS <small style="font-size:10px;opacity:.55;font-weight:700;">v4.13p</small></span>
     <span class="meta" id="pos-meta" onclick="openBranchSwitch()"></span>
     <span class="mono" id="pos-clock" style="font-size:11px;color:var(--text2);font-weight:700;"></span>
     <button class="out-btn" id="fs-btn" onclick="cycleFs()" title="Ukuran tulisan">Aa</button>
@@ -2780,7 +2780,7 @@ async function renderPreorders(){
         <button class="sheet-btn ghost" style="margin:0;padding:9px 12px;" title="Print pesanan" onclick="poPrint(${r.id})">🖨️</button>
         ${r.total-pre>0?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;color:#1e8449;" onclick="poLunasMenu(${r.id})">✅ Lunas</button>`:''}
         ${Number(r.paid_rest||0)>0?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="poUnLunas(${r.id})">↩︎ Belum lunas</button>`:''}
-        ${r.phone?`<button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="waPreorder(${r.id})">💬 WA</button>`:''}
+        <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;" onclick="waPreorder(${r.id})">💬 WA</button>
         <button class="sheet-btn ghost" style="margin:0;flex:1;padding:9px;color:var(--r);" onclick="cancelPreorder(${r.id})">Batal</button></div>
         <div id="po-lm-${r.id}" style="display:none;gap:6px;margin-top:6px;flex-wrap:wrap;"></div>`:''}
     </div>`;
@@ -2843,12 +2843,12 @@ async function copyPoEvent(id){
 }
 // pilih cara kirim: salin pesan / salin link / WhatsApp / bagikan
 let _shr = null;
-function shareChoose(title, msg, phone, url){
-  _shr = { msg, phone, url };
+function shareChoose(title, msg, phone, url, group){
+  _shr = { msg, phone, url }; // group: tanpa nomor, pilih chat/grup sendiri di WhatsApp
   document.getElementById('shr-title').textContent = title;
   document.getElementById('shr-prev').textContent = msg;
   document.getElementById('shr-link').style.display = url ? '' : 'none';
-  document.getElementById('shr-wa').style.display = phone ? '' : 'none';
+  document.getElementById('shr-wa').style.display = (phone||group) ? '' : 'none';
   document.getElementById('shr-share').style.display = navigator.share ? '' : 'none';
   openSheet('sheet-share');
 }
@@ -2859,12 +2859,21 @@ async function shareDo(k){
   else { const t = k==='link' ? S.url : S.msg; try{ await navigator.clipboard.writeText(t); toast(k==='link'?'🔗 Link tersalin':'📋 Pesan tersalin, tinggal paste'); }catch(e){ prompt('Salin:', t); } }
   closeSheet('sheet-share');
 }
+// format grup WA (sama dengan tab Grup WA di halaman pesanan/)
+function poGroupText(r){
+  const d = new Date(r.pickup_at), z = {timeZone:'Asia/Jakarta'}, f = r.fulfillment||'ambil';
+  const when = d.toLocaleDateString('id-ID',{...z,weekday:'long',day:'numeric',month:'long'})+' pukul '+d.toLocaleTimeString('en-GB',{...z,hour:'2-digit',minute:'2-digit'}).replace(':','.');
+  const m = Number(r.dp||0)+Number(r.paid_rest||0), tot = Number(r.total||0), ph = String(r.phone||'').trim();
+  return [r.customer_name+(ph?' | '+ph:''),
+    `Jadwal ${f==='ambil'?'ambil':f==='antar'?'antar':'ojol jemput'}: ${when} (${(BRANCHES[r.branch_id]||r.branch_id||'').replace('Jl. ','')})`,
+    'Pesanan:', ...(r.items||[]).map(i=>`• ${i.qty}x ${String(i.name||'').replace(/\s*\|\s*/g,' ')}`),
+    'Notes: '+(String(r.note||'').trim()||'-'),
+    'Status pembayaran: '+(m>=tot ? 'Sudah Lunas' : m>0 ? `DP ${rp(m)}, sisa ${rp(tot-m)}` : 'Belum bayar'),
+    ...(r.public_token ? ['https://indonesianbakery.github.io/struk/?b='+r.public_token] : [])].join('\n');
+}
 function waPreorder(id){
-  const r = poRows.find(x=>x.id===id); if(!r || !r.phone) return;
-  let ph = r.phone.replace(/\D/g,''); if(ph.startsWith('0')) ph = '62'+ph.slice(1);
-  const when = new Date(r.pickup_at).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
-  const msg = `Halo kak ${r.customer_name} 😊\nPesanan di Indonesian Bakery ${BRANCHES[currentBranch]||''}:\n${(r.items||[]).map(i=>'- '+i.qty+'x '+i.name).join('\n')}\n\nJadwal ambil: ${when}\nTotal ${rp(r.total)}${poPayTxt(r)}\n\nTerima kasih! 🍞`;
-  shareChoose('💬 Pesan #'+r.id, msg, r.phone, null);
+  const r = poRows.find(x=>x.id===id); if(!r) return;
+  shareChoose('💬 Kirim ke grup WA', poGroupText(r), null, null, true);
 }
 async function cancelPreorder(id){
   const r = poRows.find(x=>x.id===id); if(!r) return;
