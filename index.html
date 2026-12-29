@@ -3280,6 +3280,13 @@ APP_UPDATES.unshift(UPD_ONGKIR);
 (function(){ const parts=APP_UPDATES.slice().reverse(); APP_UPDATES.length=0;
   APP_UPDATES.push({v:'2026-12-28-all', roles:['master','manager','karyawan'], parts, marks:[UPD_ONGKIR.v]}, UPD_ONGKIR); // yang sudah lihat rangkuman cukup lihat popup ongkir
 })();
+APP_UPDATES.push({v:'2026-12-29-pos-lunas', roles:['master','manager'],
+  id:{title:'🆕 Update: Pesanan POS bisa langsung lunas', intro:'Pesanan satuan di POS tidak perlu DP lagi.', steps:[
+    ['💚 Pilih Lunas','Di form pesanan POS, bagian Pembayaran: pilih Lunas lalu cara bayarnya (mis. QRIS). Uangnya langsung masuk ke shift hari itu.'],
+    ['📦 DP untuk pesanan bulk','Pilih DP (bulk) lalu isi jumlahnya. Kalau belum dibayar, biarkan Belum bayar.']], go:'Oke', fn:''},
+  ko:{title:'🆕 업데이트: POS 주문 바로 완납', intro:'POS의 소량 주문은 이제 계약금이 필요 없습니다.', steps:[
+    ['💚 Lunas(완납) 선택','POS 주문서의 Pembayaran(결제)에서 Lunas를 누르고 결제 방법(예: QRIS)을 고르세요. 금액은 그날 시프트에 바로 기록됩니다.'],
+    ['📦 대량 주문은 계약금','DP (bulk)를 누르고 금액을 입력하세요. 아직 결제 전이면 Belum bayar로 두세요.']], go:'확인', fn:''}});
 function updL(u){ const lang=updLang(), role=currentUser&&currentUser.role, ps=(u.parts||[u]).filter(x=>x.roles.includes(role)), ko=lang==='ko';
   if(!u.parts) return u[lang];
   return {title:ko?'🆕 앱 업데이트 (28/12)':'🆕 Update aplikasi (28/12)', intro:(ko?'이번 업데이트 내용:':'Yang baru di update ini:')+'<ul style="margin:6px 0 0 18px;padding:0">'+ps.map(x=>'<li>'+x[lang].title.replace(/^🆕\s*(Update|업데이트):\s*/,'')+'</li>').join('')+'</ul>',
