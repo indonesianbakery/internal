@@ -164,7 +164,8 @@ async function initAdmin(){
   if(me.role==='master')loadDevices();
 }
 function renderAdmin(){
-  $('app').innerHTML=`<div class="seg" id="segT" style="margin-bottom:12px"><button data-k="kirim" class="on" onclick="tab('kirim')">📝 Kirim ke store</button><button data-k="online" onclick="tab('online')">🌐 Order online <span id="onCnt"></span></button></div>
+  $('app').innerHTML=`<div class="seg" id="segT" style="margin-bottom:12px"><button data-k="kirim" class="on" onclick="tab('kirim')">📝 Kirim ke store</button><button data-k="online" onclick="tab('online')">🌐 Order online <span id="onCnt"></span></button><button data-k="wa" onclick="tab('wa')">📋 Grup WA</button></div>
+  <div id="tabWa" style="display:none"><div id="waList"><p class="muted">Memuat…</p></div></div>
   <div id="tabOnline" style="display:none"><div id="onList"><p class="muted">Memuat…</p></div></div>
   <div id="tabKirim"><div class="card"><h2>Kirim pesanan ke store</h2>
   <label>Cabang</label><div class="seg" id="segB">${Object.entries(BRANCHES).map(([k,v])=>`<button data-k="${k}" class="${F.branch===k?'on':''}" onclick="F.branch='${k}';seg('segB','${k}');loadStock()">${v}</button>`).join('')}</div>
@@ -177,7 +178,7 @@ function renderAdmin(){
   <button class="btn full" id="sendBtn" onclick="sendOrder()">🔔 Kirim ke store</button></div>
   <h2 style="margin:16px 0 8px">Pesanan aktif</h2><div id="olist"><p class="muted">Memuat…</p></div>
   <div id="dev"></div></div>`;
-  if(location.hash==='#online')tab('online');
+  if(location.hash==='#online')tab('online');if(location.hash==='#wa')tab('wa');
   const t=new Date(Date.now()+7*3600e3).toISOString();$('fD').value=t.slice(0,10);dTxt();
   renderProducts();
 }
@@ -222,7 +223,38 @@ async function loadOrders(){
   if(!$('olist'))return;
   $('olist').innerHTML=error?'<p class="muted">Gagal memuat</p>':(data.length?data.map(o=>orderCard(o,false)).join(''):'<p class="muted">Belum ada pesanan.</p>');
 }
-function tab(t){seg('segT',t);$('tabKirim').style.display=t==='kirim'?'':'none';$('tabOnline').style.display=t==='online'?'':'none';if(t==='online')loadOnline()}
+function tab(t){seg('segT',t);$('tabKirim').style.display=t==='kirim'?'':'none';$('tabOnline').style.display=t==='online'?'':'none';$('tabWa').style.display=t==='wa'?'':'none';if(t==='online')loadOnline();if(t==='wa')loadWa()}
+/* ---- format pesanan untuk grup WA: pre-order/pesanan POS + order online yang sudah dibayar ---- */
+let waTxt={};
+const rpW=n=>'Rp'+Math.round(Number(n)||0).toLocaleString('id-ID');
+function waJadwal(ts,tglSaja){
+  if(!ts)return'-';const d=new Date(tglSaja?ts+'T00:00:00+07:00':ts),z={timeZone:'Asia/Jakarta'};
+  const tgl=d.toLocaleDateString('id-ID',{...z,weekday:'long',day:'numeric',month:'long'}),jam=d.toLocaleTimeString('en-GB',{...z,hour:'2-digit',minute:'2-digit'}).replace(':','.');
+  return tgl+(tglSaja||jam==='00.00'?'':' pukul '+jam);
+}
+function waFormat(o){
+  const ph=String(o.phone||'').replace(/[\u2010-\u2015]/g,'-').replace(/\u00a0/g,' ').replace(/[^\d+\-\s]/g,'').trim();
+  return [`${o.name}${ph?' | '+ph:''}`,`Jadwal ${o.ful==='ambil'?'ambil':o.ful==='antar'?'antar':'ojol jemput'}: ${o.jadwal} (${(BRANCHES[o.branch]||o.branch).replace('Jl. ','')})`,
+    'Pesanan:',...(o.items||[]).map(i=>`• ${i.qty}x ${String(i.name||'').replace(/\s*\|\s*/g,' ')}`),
+    `Notes: ${String(o.note||'').trim()||'-'}`,`Status pembayaran: ${o.bayar}`,'',`${o.no} · ${rpW(o.total)}`,...(o.link?[o.link]:[])].join('\n');
+}
+async function loadWa(){
+  const [a,b]=await Promise.all([
+    sb.from('pos_preorders').select('id,branch_id,customer_name,phone,pickup_at,items,total,dp,paid_rest,note,fulfillment,public_token').eq('status','pesan').order('pickup_at').limit(100),
+    sb.from('online_orders').select('id,branch_id,customer_name,phone,order_date,items,total,note').eq('status','dibayar').order('order_date').limit(60)]);
+  if(!$('waList'))return;
+  if(a.error||b.error){$('waList').innerHTML='<p class="muted">Gagal memuat: '+esc((a.error||b.error).message)+'</p>';return}
+  const L=(a.data||[]).map(r=>{const m=Number(r.dp||0)+Number(r.paid_rest||0),lunas=m>=Number(r.total||0);
+    return{k:'p'+r.id,no:'#'+r.id,name:r.customer_name,phone:r.phone,branch:r.branch_id,ful:r.fulfillment||'ambil',jadwal:waJadwal(r.pickup_at),items:r.items,note:r.note,total:r.total,lunas,
+      bayar:lunas?'Sudah Lunas':m>0?`DP ${rpW(m)}, sisa ${rpW(r.total-m)}`:'Belum bayar',link:r.public_token?'https://indonesianbakery.github.io/struk/?b='+r.public_token:''}})
+    .concat((b.data||[]).map(r=>({k:'o'+r.id,no:'Order online #'+r.id,name:r.customer_name,phone:r.phone,branch:r.branch_id,ful:'ambil',jadwal:waJadwal(r.order_date,true),items:r.items,note:r.note,total:r.total,lunas:true,bayar:'Sudah Lunas',link:''})));
+  waTxt={};L.forEach(o=>waTxt[o.k]=waFormat(o));
+  const card=o=>`<div class="card"><div class="nm">${esc(o.no)} ${esc(o.name)}</div><span class="badge ${o.lunas?'b-lunas':'b-belum'}">${esc(o.bayar)}</span><div class="items" style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(waTxt[o.k])}</div>
+    <div class="acts"><button class="btn sm" onclick="waCopy('${o.k}')">📋 Salin</button><a class="btn sm ghost" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(waTxt[o.k])}">💬 Kirim ke WA</a></div></div>`;
+  const Y=L.filter(o=>o.lunas),N=L.filter(o=>!o.lunas);
+  $('waList').innerHTML='<h2 style="margin:4px 0 8px">Sudah bayar</h2>'+(Y.map(card).join('')||'<div class="card muted">Belum ada pesanan lunas yang menunggu diambil.</div>')+(N.length?'<h2 style="margin:16px 0 8px">Belum lunas</h2>'+N.map(card).join(''):'');
+}
+async function waCopy(k){try{await navigator.clipboard.writeText(waTxt[k]);toast('📋 Tersalin, tinggal paste di grup WA')}catch(e){prompt('Salin teks ini:',waTxt[k])}}
 const OST={menunggu_bayar:'Menunggu bayar',dibayar:'Dibayar',diambil:'Selesai (diambil)',batal:'Batal'};
 async function loadOnline(){
   const {data,error}=await sb.from('online_orders').select('*').order('created_at',{ascending:false}).limit(60);
