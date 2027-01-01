@@ -7,7 +7,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="IBP Sisa">
+<meta name="apple-mobile-web-app-title" content="IB Internal">
 <meta name="theme-color" content="#7B2D3A">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -3319,6 +3319,13 @@ APP_UPDATES.push({v:'2026-12-29-hitungcash', roles:['master','manager'],
   ko:{title:'🆕 업데이트: 델리마 현금 세기', intro:'이제 델리마의 현금을 언제든지 세고 맞춰 볼 수 있습니다.', steps:[
     ['🧮 위치','델리마 지점을 선택하고 입금 화면에서 "💸 Setor ke Melur"(믈루르로 입금) 탭을 여세요. 맨 위 카드입니다.'],
     ['✍️ 방법','지금 있는 현금을 입력하세요. 시스템 금액과 다르면 이유를 꼭 적어야 합니다. 저장하면 POS 금고 금액도 이 금액으로 맞춰집니다.']], go:'확인', fn:''}});
+APP_UPDATES.push({v:'2027-01-01-ikon', roles:['master','manager','karyawan'],
+  id:{title:'🆕 Update: Ikon app baru', intro:'App Internal dan POS sekarang punya ikon dan nama sendiri.', steps:[
+    ['🍞 IB Internal dan IB POS','Ikonnya roti B warna maroon, dengan tulisan "Internal" atau "POS" supaya tidak tertukar.'],
+    ['📲 Kalau ikon di HP masih yang lama','Hapus ikon lama dari layar utama, buka lagi lewat browser, lalu pasang ulang. Data di server aman. Mungkin perlu login lagi.']], go:'Oke', fn:''},
+  ko:{title:'🆕 업데이트: 새 앱 아이콘', intro:'Internal 앱과 POS에 각각 새 아이콘과 이름이 생겼습니다.', steps:[
+    ['🍞 IB Internal, IB POS','마룬색 B 모양 식빵 아이콘이며, 헷갈리지 않도록 "Internal" 또는 "POS"라고 적혀 있습니다.'],
+    ['📲 아이콘이 예전 그대로라면','홈 화면에서 예전 아이콘을 지우고 브라우저로 다시 연 다음 새로 추가하세요. 서버 데이터는 안전합니다. 다시 로그인해야 할 수도 있습니다.']], go:'확인', fn:''}});
 let updCur=null, updIdx=0;
 function updLang(){ try{ return localStorage.getItem('ib_lang')==='ko'?'ko':'id'; }catch(e){ return 'id'; } }
 function updSeenKey(){ return 'ib_upd_seen_'+(currentUser&&(currentUser.id||currentUser.nama)||''); }

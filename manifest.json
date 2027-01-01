@@ -1,13 +1,13 @@
 {
-  "name": "Indonesian Bakery — Sisa Produk",
-  "short_name": "IBP Sisa",
-  "description": "Sistem pencatatan sisa produk Indonesian Bakery Pekanbaru",
+  "name": "Indonesian Bakery - Internal",
+  "short_name": "IB Internal",
+  "description": "App internal Indonesian Bakery Pekanbaru",
   "start_url": "/internal/",
   "scope": "/internal/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#2D6A4F",
-  "theme_color": "#2D6A4F",
+  "background_color": "#7B2D3A",
+  "theme_color": "#7B2D3A",
   "icons": [
     {
       "src": "icon-192.png",
